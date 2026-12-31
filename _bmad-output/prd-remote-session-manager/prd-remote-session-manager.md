@@ -192,10 +192,10 @@ flowchart TD
 - Saved for this epic: "this is ofcourse when running. if we do this during dev we will not be able to dev".
 - Saved for this epic: "we can block the entire runtime and config structure from agents".
 - Saved for this epic: "the config folders should be [blocked] to any sessions to read or modify using claude.md files".
-- Saved for this epic (decided, was OQ-6): each work folder sets its permission mode in its JSON file, with a service-wide default. Rakhitha also asked for a choice per session ("if posible do it"); with one server per folder, the server's mode applies to every session it starts, so the per-session choice is on claude.ai, if it offers one.
+- Saved for this epic (decided, was OQ-6): each work folder sets its permission mode in its JSON file, with a service-wide default. Rakhitha also asked for a choice per session ("if posible do it"); with one server per folder, the server's mode applies to every session it starts, and step 6 showed claude.ai lets the owner change one session's permission mode.
 - Saved for this epic (decided, was OQ-4): a worktree with uncommitted changes or an unpushed branch is kept with a warning, with a "delete anyway" option (INV-17).
 - Saved for this epic: "sessions restart automatically in case of a unplanned shutdown".
-- Saved for this epic: "there must be a global session name prefix (from configuration file) followed by the name of work folder (name of json file in config)". Decided format: `<prefix>-<work folder>-<name>`, for example `home-pc-myrepo-fix-login`. The service passes `<prefix>-<work folder>` with `--remote-control-session-name-prefix`. [ASSUMPTION: claude.ai names each session from that prefix and lets Rakhitha rename it; the per-session name typed in the console is gone, since the console no longer starts sessions.]
+- Saved for this epic: "there must be a global session name prefix (from configuration file) followed by the name of work folder (name of json file in config)". Decided format: `<prefix>-<work folder>-<name>`, for example `home-pc-myrepo-fix-login`. The service passes `<prefix>-<work folder>` with `--remote-control-session-name-prefix`. Step 6 showed claude.ai ignores the prefix in session names (OQ-11). Sessions can be renamed on claude.ai.
 - Saved for this epic: "git worktree must be a option … selected by default". Now a per-folder setting: `worktree` mode by default, `same-dir` when off. Worktree branches are the CLI's own (`worktree-bridge-<id>`), not `rcsm/<session-name>` as first decided.
 - Saved for this epic: "windows come first. but it should work on both windows and linux".
 
@@ -228,7 +228,8 @@ flowchart TD
 | **OQ-5 — Folder trust** | Decided: the owner trusts folders on the machine (one folder, or one parent folder that holds only their own repositories); the service detects "not trusted" (INV-16) | Done | — |
 | **OQ-7 — OS-level block** | How the OS keeps sessions out of the runtime folder: run the folder servers under a second Windows account (with its own claude.ai login) that NTFS denies on the runtime folder, as cursor-agent-helper's worker account does on Linux; or Claude Code's own sandbox, if it works on Windows | Architect | Before E03 |
 | **OQ-8 — Internet route** | Which route the install supports first: Cloudflare Tunnel (no open port, HTTPS included), or HTTPS served by the service behind an open port | Architect, with Rakhitha | Before E02 |
-| **OQ-9 — Restart with several sessions** | Does a restarted server bring back every session, each to its own worktree? The docs say yes, within about 4 hours; step 6 of the hands-on test checks it | Hands-on test step 6 | Before E01 |
+| **OQ-9 — Bringing sessions back** | Step 6 showed that a server killed hard does not bring back its sessions when it starts again, and that `--session-id` brings back one session per process (once, it connected a different session from the one asked for). Step 7 checks a clean stop, ways to stop without a terminal, and `--session-id` run inside each session's worktree. The architecture then decides how the service brings sessions back (INV-14, INV-15) | Hands-on test step 7, then architect | Before E01 |
+| **OQ-11 — Session names** | Step 6 showed claude.ai names sessions "Session 1", "Session 2" and ignores `--remote-control-session-name-prefix`; it lets the owner rename a session and set one session's permission mode. Step 7.4 checks where the prefix shows, if anywhere. If nowhere, the name rule (`<prefix>-<work folder>-<name>`) applies only to what the console shows | Hands-on test step 7, then Rakhitha | Before E02 |
 | **OQ-10 — Listing sessions** | Is the server log enough to list a folder's sessions, including which are still online, or is there a better source? | Architect, then E01 | During E01 |
 
 **Risks**
@@ -239,9 +240,8 @@ flowchart TD
 - **Console on the internet:** anyone who gets in can stop servers and delete worktrees. Sessions themselves are reached only through claude.ai. INV-11 to INV-13 apply, and E02 gets a security review before release.
 - **Parent-folder trust:** trusting one parent folder also trusts every repository cloned there later, with its hooks and settings. E03's instructions say so.
 
-**Gate:** hands-on test step 6 (OQ-9) on Rakhitha's Windows machine, before E01 starts. Owner: Rakhitha.
+**Gate:** hands-on test step 7 (OQ-9, OQ-11) on Rakhitha's Windows machine, before E01 starts. Owner: Rakhitha.
 
 ## Assumptions
 
 - Passable and Excellent bands of OKR-1 and OKR-2, and all of OKR-3, are Claude's proposals.
-- claude.ai names sessions from the server's name prefix and lets them be renamed (E01).
