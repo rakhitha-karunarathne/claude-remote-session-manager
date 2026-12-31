@@ -59,6 +59,7 @@ Rakhitha confirmed the Good bands of OKR-1 and OKR-2 (then worded per session; n
 **In now**
 - Work folders defined only on the machine, one JSON file each, which the console only shows. Each file sets the folder's path, whether it is enabled, its permission mode, and whether new sessions get their own Git worktree (on by default).
 - One folder server per enabled work folder, kept running by the service, and started again after a crash, a network outage or a restart.
+- A record of each session the folder servers serve, kept by the service, so that it can bring the sessions back after a crash. claude.ai and the Claude app still start the sessions.
 - A console that shows, grouped by work folder: the folder server's state, a **New session** link to the folder on claude.ai, the sessions the server serves with links to them on claude.ai, and leftover worktrees.
 - Start, stop and restart for each folder server, from the console.
 - Delete for each leftover worktree, from the console.
@@ -117,7 +118,7 @@ Rakhitha confirmed the Good bands of OKR-1 and OKR-2 (then worded per session; n
 | :- | :- | :- | :- |
 | **Work folder** | A folder on the machine, defined by one JSON file in the service's config folder; the file name without `.json` is the work folder's name | enabled, disabled, missing on disk, not trusted | Its JSON file (edited only on the machine) |
 | **Folder server** | The one `claude remote-control` process that serves a work folder, in `worktree` mode or `same-dir` mode | starting, running, stopped, not trusted, failed | The operating system; process ID, environment ID and log in the folder's state |
-| **Session** | One Claude Code conversation served by a folder server, started from claude.ai or the Claude app | online, offline | claude.ai; the service learns each one from the server's "Connected" log lines |
+| **Session** | One Claude Code conversation served by a folder server, started from claude.ai or the Claude app | online, offline, completed | claude.ai holds the conversation. The service keeps its own record of each session (ID, work folder, worktree, last seen), learned from the server's "Connected" and "Session completed" log lines, so that it can bring sessions back after a crash |
 | **Worktree** | A Git worktree that a folder server in `worktree` mode made for one session, under `.claude/worktrees/` | in use, left behind, deleted | Git, in the work folder's repository |
 | **Console user** | The person who logs in to the web console | must change password, active, two-factor enrolled | The console auth file |
 
@@ -195,6 +196,7 @@ flowchart TD
 - Saved for this epic (decided, was OQ-6): each work folder sets its permission mode in its JSON file, with a service-wide default. Rakhitha also asked for a choice per session ("if posible do it"); with one server per folder, the server's mode applies to every session it starts, and step 6 showed claude.ai lets the owner change one session's permission mode.
 - Saved for this epic (decided, was OQ-4): a worktree with uncommitted changes or an unpushed branch is kept with a warning, with a "delete anyway" option (INV-17).
 - Saved for this epic: "sessions restart automatically in case of a unplanned shutdown".
+- Saved for this epic: "I like being able to start sessions from claude itself. but if the app need to track each session for later thats ok."
 - Saved for this epic: "there must be a global session name prefix (from configuration file) followed by the name of work folder (name of json file in config)". Decided format: `<prefix>-<work folder>-<name>`, for example `home-pc-myrepo-fix-login`. The service passes `<prefix>-<work folder>` with `--remote-control-session-name-prefix`. Step 6 showed claude.ai ignores the prefix in session names (OQ-11). Sessions can be renamed on claude.ai.
 - Saved for this epic: "git worktree must be a option … selected by default". Now a per-folder setting: `worktree` mode by default, `same-dir` when off. Worktree branches are the CLI's own (`worktree-bridge-<id>`), not `rcsm/<session-name>` as first decided.
 - Saved for this epic: "windows come first. but it should work on both windows and linux".
