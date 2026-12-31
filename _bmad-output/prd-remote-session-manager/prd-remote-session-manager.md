@@ -186,6 +186,7 @@ flowchart TD
 - Saved for this epic (decided, was OQ-6): each work folder sets a default permission mode in the local file, with a service-wide default when a folder sets none; Rakhitha: "per folder. also can this be a setting when opening a session? if posible do it". This needs one process per session (OQ-1).
 - Saved for this epic (decided, was OQ-4): when a deleted session's worktree has uncommitted changes or an unpushed branch, delete keeps the worktree and warns, with a "delete anyway" option.
 - Saved for this epic: "sessions restart automatically in case of a unplanned shutdown".
+- Saved for this epic (decided): each worktree gets a new branch `rcsm/<session-name>`, made from the work folder's current branch.
 - Saved for this epic: "git worktree must be a option when starting the session … selected by default"; "windows come first. but it should work on both windows and linux".
 
 ### E02: Web console
