@@ -60,11 +60,11 @@ sources:
 - A session list with name, folder, worktree, state, start time and claude.ai link.
 - Stop, start again and delete for each session.
 - The console login, password change and two-factor codes, ported from cursor-agent-helper.
+- Safe access to the console over the internet: HTTPS through a tunnel or reverse proxy, with two-factor codes required for any request that does not come from the machine itself.
 - Windows first: a foreground run and a Windows service. Linux: a foreground run and a systemd service.
 
 **Later**
 - Docker image: brought in when a Linux host needs it, as cursor-agent-helper did.
-- Remote access through a tunnel: brought in when the owner wants the console off the local network. Until then, the owner sets up the tunnel.
 - Per-session settings beyond the worktree option, such as permission mode or model: brought in when a default per folder is not enough.
 
 **Never**
@@ -94,6 +94,9 @@ sources:
 - **INV-7 — Service stop stops sessions:** WHEN the service stops, the service shall stop every session process that it started.
 - **INV-8 — Runtime folder closed to sessions:** The service shall start each session process with a deny list that blocks reading and changing anything under the service's runtime folder, which holds its config, state, console auth, logs and program files. The install step writes the deny list into a settings file in the runtime folder as its last step, and the service passes that file with `--settings`, because Claude Code enforces a deny list and only reads a CLAUDE.md file as guidance. A CLAUDE.md rule can add to the deny list (OQ-7).
 - **INV-9 — Development stays open:** The block in INV-8 shall apply only to session processes that the service starts. The repository's own `.claude/settings.json` and CLAUDE.md shall not block the runtime folder, so development sessions can still read and change it.
+- **INV-11 — Two-factor codes off the machine:** IF a console request comes from an address other than the machine itself and the console user has no two-factor device enrolled, THEN the service shall allow only the steps that enroll a device.
+- **INV-12 — HTTPS off the machine:** IF a console request comes from an address other than the machine itself without HTTPS, THEN the service shall reject the request.
+- **INV-13 — Login attempts limited:** IF a login fails 5 times in 15 minutes from one address, THEN the service shall reject logins from that address for 15 minutes.
 - **INV-10 — Runtime folder outside work folders:** IF the work-folder file lists a folder that contains, or is inside, the runtime folder, THEN the service shall refuse to start sessions in that folder.
 
 ## Shared nouns and seams
@@ -164,7 +167,7 @@ flowchart TD
 | **CAP-1 — Work-folder list** | Read the local work-folder file and watch it for changes | E01 | OKR-1 |
 | **CAP-2 — Session lifecycle** | Start, stop, start again and delete sessions, with or without a worktree | E01 | OKR-1, OKR-2 |
 | **CAP-3 — Session recovery** | Bring sessions back after a service restart or network loss | E01 | OKR-2 |
-| **CAP-4 — Web console** | Login, read-only folder list, session list and actions | E02 | OKR-1 |
+| **CAP-4 — Web console** | Login with two-factor codes, safe internet access, read-only folder list, session list and actions | E02 | OKR-1 |
 | **CAP-5 — Service install and tests** | Windows service, Linux service, mock `claude` smoke tests | E03 (E01 ships the foreground run) | OKR-3 |
 
 ## Epic map
@@ -181,9 +184,10 @@ flowchart TD
 
 ### E02: Web console
 - Owns CAP-4.
-- Delivers the console for the machine's owner: the ported login and two-factor codes, a read-only folder list with **Start**, and the session list with links, **Stop**, **Start** and **Delete**.
-- Done when: UJ-2 and UJ-3 work from a phone browser, with no terminal on the machine.
+- Delivers the console for the machine's owner: the ported login and two-factor codes, safe access over the internet (INV-11 to INV-13), a read-only folder list with **Start**, and the session list with links, **Stop**, **Start** and **Delete**.
+- Done when: UJ-2 and UJ-3 work from a phone browser on a mobile network, over HTTPS, with no terminal on the machine.
 - Moves OKR-1. Needs E01's start, stop and list calls.
+- Saved for this epic: "I want auth on this too so I can access this over web."
 - Saved for this epic: "UI should not allow adding more folders to the list of work folders. that should be a local action only."
 
 ### E03: Install and test on Windows and Linux
@@ -206,12 +210,14 @@ flowchart TD
 | **OQ-4 — Worktree with changes** | When a deleted session's worktree has uncommitted changes or an unpushed branch, does delete keep it, warn, or remove it? | Rakhitha, in E01 | During E01 |
 | **OQ-5 — Folder trust** | Should the service check that a folder is trusted and show "not trusted" in the console, given that a background service cannot answer the trust prompt? | E01 | During E01 |
 | **OQ-7 — Blocking the runtime folder** | Which deny rules cover file tools and shell commands on Windows and Linux; whether sandboxing is also needed, since a deny list stops `cat` or `type` on a path but not every script; and whether a CLAUDE.md rule adds anything without writing into the work folder | Architect, checked in the hands-on test | Before E01 starts |
+| **OQ-8 — Internet route** | Which route the install supports first: Cloudflare Tunnel (no open port, HTTPS included), or HTTPS served by the service behind an open port | Architect, with Rakhitha | Before E02 starts |
 | **OQ-6 — Permission mode** | Which permission mode do new sessions start in (for example the Claude Code default, or `acceptEdits`)? One for the whole service, or one per folder? | Rakhitha, in E01 | During E01 |
 
 **Risks**
 - **Login on a Windows service:** Remote Control needs a claude.ai subscription login, which belongs to a Windows user. A service under LocalSystem has none. E03 runs the service under the owner's account, and the hands-on test checks it.
 - **Login expiry:** if the claude.ai login expires, every session stops at the same time. E01 logs the error, and the console shows it.
 - **CLI changes:** the service depends on `claude remote-control` flags and output that Anthropic can change. E01 keeps all CLI calls in one class and tests it against the mock.
+- **Console on the internet:** anyone who gets in can run code on the machine through a session. INV-11 to INV-13 apply, and E02 gets a security review before release.
 - **Network loss:** the server process exits after about 10 minutes without network. E01 starts it again (CAP-3).
 
 **Gate:** the hands-on test on Rakhitha's Windows machine (OQ-1, OQ-2 and OQ-3), before E01 starts. Owner: Rakhitha.
