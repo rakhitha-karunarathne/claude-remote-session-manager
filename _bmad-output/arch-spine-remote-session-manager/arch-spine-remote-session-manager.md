@@ -38,7 +38,7 @@ This spine builds on the [initiative PRD](../prd-remote-session-manager/prd-remo
 | OKR | Passable | Good |
 | :- | :- | :- |
 | Folder ready (OKR-1) | ≤ 60 s | ≤ 20 s |
-| Sessions come back (OKR-2) | 90% | 100% |
+| Sessions come back when opened, within 10 min (OKR-2) | 90% | 100% |
 | Same on both systems (OKR-3) | Windows 100%, Linux runs | Both 100% |
 
 **Invariants every decision keeps:** folders are local only (INV-1), servers only in listed folders (INV-2), console needs login (INV-3), no API-key login (INV-4), no secrets in state (INV-5), cleanup keeps the work folder (INV-6), service stop stops servers (INV-7), runtime folder closed to sessions by deny list (INV-8) and by the OS (INV-18), development stays open (INV-9), runtime folder outside work folders (INV-10), internet-access rules (INV-11 to INV-13), servers come back after restart (INV-14), crashed servers restart (INV-15), trust stays the owner's step (INV-16), unsaved work kept (INV-17).
@@ -59,7 +59,7 @@ This spine builds on the [initiative PRD](../prd-remote-session-manager/prd-remo
 | Stale `locked` worktrees remain after a crash, so a lock is not a live signal | 7.3 | AD-7 |
 | `--name` has no effect in worktree mode; the name prefix names only the pre-created session; claude.ai renames sessions | 7.4 | AD-3 |
 
-**Conflict to flag to the PRD:** OKR-2 counts sessions "back online by themselves". The test shows sessions come back when they are opened on claude.ai, not by themselves, and the CLI has no reliable way for the service to bring them back (AD-4, AD-8). See [Open questions](#open-questions).
+**Settled with the PRD:** the test shows sessions come back when they are opened on claude.ai, not by themselves (AD-4, AD-8). Rakhitha agreed to reword OKR-2 to "back online when opened, within 10 minutes of the server restarting", and the PRD now says so.
 
 ## Coupling radar
 
@@ -289,4 +289,3 @@ erDiagram
 ## Open questions
 
 - **OQ-A — Windows agent account (AD-11):** can an NSSM service start `claude remote-control` as `rcsm-agent`, and does that account's claude.ai login work for Remote Control? Answered by the first story of E03, a spike on Rakhitha's machine. If it fails, the fallback is to run the service itself as the owner's account and accept the deny list alone on Windows, with the risk stated.
-- **OQ-B — OKR-2 wording (for Rakhitha):** the test shows sessions come back when they are opened on claude.ai, not by themselves. Should OKR-2 become "sessions come back online when opened, within 10 minutes of the server restarting"?

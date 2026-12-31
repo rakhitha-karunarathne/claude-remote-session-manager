@@ -47,10 +47,10 @@ sources:
 | ID | Measure | Today | Passable | Good | Excellent | How measured, when read | Epics |
 | :- | :- | :- | :- | :- | :- | :- | :- |
 | **OKR-1 — Folder ready** | Time from enabling a work folder (or starting the service) until claude.ai can start a session there | Not possible without a terminal | ≤ 60 s | ≤ 20 s | ≤ 10 s | Service log timestamps (start, then the server's "Connected" line), read in each release's real-machine test | E01 |
-| **OKR-2 — Sessions come back** | Share of sessions back online by themselves after a service restart, an unplanned shutdown (crash, power loss, reboot) or a network outage of up to 30 min | 0% | 90% | 100% | 100%, with no message lost | Planned restart and outage drill in the real-machine test, per release | E01 |
+| **OKR-2 — Sessions come back** | Share of sessions back online when opened on claude.ai, within 10 min of the folder server restarting after a service restart, an unplanned shutdown (crash, power loss, reboot) or a network outage of up to 30 min | 0% | 90% | 100% | 100%, within 1 min | Restart and crash drill in the real-machine test, per release | E01 |
 | **OKR-3 — Same on both systems** | Share of smoke tests that pass on both a Windows service and a Linux service | Cursor version: Windows and Linux | Windows 100%, Linux runs it | Both 100% | Both 100%, plus Docker | Automated tests with the mock `claude`, every pull request | E03 |
 
-Rakhitha confirmed the Good bands of OKR-1 and OKR-2 (then worded per session; now per folder server). The Passable and Excellent bands, and OKR-3, are Claude's proposals. [ASSUMPTION: Passable and Excellent bands, and OKR-3.]
+Rakhitha confirmed the Good bands of OKR-1 and OKR-2, and OKR-2's wording "back online when opened, within 10 minutes" after the hands-on test. The Passable and Excellent bands, and OKR-3, are Claude's proposals. [ASSUMPTION: Passable and Excellent bands, and OKR-3.]
 
 **Counter-metric:** worktrees left behind fill the disk and hide work. The console shows each leftover worktree and whether it has unsaved work, which keeps OKR-2 honest: sessions coming back must not mean old worktrees piling up.
 
