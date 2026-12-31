@@ -186,7 +186,7 @@ flowchart TD
 - Saved for this epic (decided, was OQ-6): each work folder sets a default permission mode in the local file, with a service-wide default when a folder sets none; Rakhitha: "per folder. also can this be a setting when opening a session? if posible do it". This needs one process per session (OQ-1).
 - Saved for this epic (decided, was OQ-4): when a deleted session's worktree has uncommitted changes or an unpushed branch, delete keeps the worktree and warns, with a "delete anyway" option.
 - Saved for this epic: "sessions restart automatically in case of a unplanned shutdown".
-- Saved for this epic: "session creation should allow entering a name for sessions. and also there must be a global session name prefix (from configuration file) followed by the name of work folder (name of json file in config)". [ASSUMPTION: the full name is `<prefix>-<work folder>-<entered name>`, and the service adds a short random name when none is entered.]
+- Saved for this epic: "session creation should allow entering a name for sessions. and also there must be a global session name prefix (from configuration file) followed by the name of work folder (name of json file in config)". Decided: the full name is `<prefix>-<work folder>-<entered name>`, for example `home-pc-myrepo-fix-login`, with a short random name when none is entered.
 - Saved for this epic (decided): each worktree gets a new branch `rcsm/<session-name>`, made from the work folder's current branch.
 - Saved for this epic: "git worktree must be a option when starting the session … selected by default"; "windows come first. but it should work on both windows and linux".
 
@@ -234,5 +234,4 @@ flowchart TD
 ## Assumptions
 
 - Passable and Excellent bands of OKR-1 and OKR-2, and all of OKR-3, are Claude's proposals.
-- A session's full name is `<prefix>-<work folder>-<entered name>`, with a random name when none is entered (E01).
 - E01 is the epic Rakhitha is least sure of (Epic map).
