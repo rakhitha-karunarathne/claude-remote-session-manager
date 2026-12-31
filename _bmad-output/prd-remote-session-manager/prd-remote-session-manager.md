@@ -45,10 +45,10 @@ sources:
 | ID | Measure | Today | Passable | Good | Excellent | How measured, when read | Epics |
 | :- | :- | :- | :- | :- | :- | :- | :- |
 | **OKR-1 — Start to ready** | Time from **Start** in the console until claude.ai lists the session | Not possible without a terminal | ≤ 60 s | ≤ 20 s | ≤ 10 s | Service log timestamps (request, then session URL seen), read in each release's real-machine test | E01, E02 |
-| **OKR-2 — Sessions come back** | Share of running sessions back online by themselves after a service restart or a network outage of up to 30 min | 0% | 90% | 100% | 100%, with no message lost | Planned restart and outage drill in the real-machine test, per release | E01 |
+| **OKR-2 — Sessions come back** | Share of running sessions back online by themselves after a service restart, an unplanned shutdown (crash, power loss, reboot) or a network outage of up to 30 min | 0% | 90% | 100% | 100%, with no message lost | Planned restart and outage drill in the real-machine test, per release | E01 |
 | **OKR-3 — Same on both systems** | Share of smoke tests that pass on both a Windows service and a Linux service | Cursor version: Windows and Linux | Windows 100%, Linux runs it | Both 100% | Both 100%, plus Docker | Automated tests with the mock `claude`, every pull request | E03 |
 
-[ASSUMPTION: all bands are Claude's proposals; Rakhitha has not reacted to them yet.]
+Rakhitha confirmed the Good bands of OKR-1 and OKR-2. The Passable and Excellent bands, and OKR-3, are Claude's proposals. [ASSUMPTION: Passable and Excellent bands, and OKR-3.]
 
 **Counter-metric:** sessions left running that nobody uses keep the machine busy. The console shows when each session was started, which keeps OKR-2 honest: sessions coming back must not mean old sessions piling up.
 
@@ -99,7 +99,8 @@ sources:
 - **INV-11 — Two-factor codes off the machine:** IF a console request comes from an address other than the machine itself and the console user has no two-factor device enrolled, THEN the service shall allow only the steps that enroll a device.
 - **INV-12 — HTTPS off the machine:** IF a console request comes from an address other than the machine itself without HTTPS, THEN the service shall reject the request.
 - **INV-13 — Login attempts limited:** IF a login fails 5 times in 15 minutes from one address, THEN the service shall reject logins from that address for 15 minutes.
-- **INV-14 — Sessions come back after restart:** WHEN the service starts, the service shall start again each session that was running when the service stopped.
+- **INV-14 — Sessions come back after restart:** WHEN the service starts, the service shall start again each session that was running when the service stopped, including after an unplanned shutdown.
+- **INV-15 — Crashed sessions restart:** IF a session process exits without a Stop request, THEN the service shall start the session again.
 
 ## Shared nouns and seams
 
@@ -184,6 +185,7 @@ flowchart TD
 - Saved for this epic: "the config folders should be [blocked] to any sessions to read or modify using claude.md files".
 - Saved for this epic (decided, was OQ-6): each work folder sets a default permission mode in the local file, with a service-wide default when a folder sets none; Rakhitha: "per folder. also can this be a setting when opening a session? if posible do it". This needs one process per session (OQ-1).
 - Saved for this epic (decided, was OQ-4): when a deleted session's worktree has uncommitted changes or an unpushed branch, delete keeps the worktree and warns, with a "delete anyway" option.
+- Saved for this epic: "sessions restart automatically in case of a unplanned shutdown".
 - Saved for this epic: "git worktree must be a option when starting the session … selected by default"; "windows come first. but it should work on both windows and linux".
 
 ### E02: Web console
@@ -227,5 +229,5 @@ flowchart TD
 
 ## Assumptions
 
-- All OKR bands are Claude's proposals (OKR-1, OKR-2, OKR-3).
+- Passable and Excellent bands of OKR-1 and OKR-2, and all of OKR-3, are Claude's proposals.
 - E01 is the epic Rakhitha is least sure of (Epic map).
