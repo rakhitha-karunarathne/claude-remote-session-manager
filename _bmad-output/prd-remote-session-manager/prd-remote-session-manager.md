@@ -180,6 +180,7 @@ flowchart TD
 - Saved for this epic: "this is ofcourse when running. if we do this during dev we will not be able to dev".
 - Saved for this epic: "we can block the entire runtime and config structure from agents".
 - Saved for this epic: "the config folders should be [blocked] to any sessions to read or modify using claude.md files".
+- Saved for this epic (decided, was OQ-4): when a deleted session's worktree has uncommitted changes or an unpushed branch, delete keeps the worktree and warns, with a "delete anyway" option.
 - Saved for this epic: "git worktree must be a option when starting the session … selected by default"; "windows come first. but it should work on both windows and linux".
 
 ### E02: Web console
@@ -207,7 +208,6 @@ flowchart TD
 | **OQ-1 — One process per session?** | Run one `claude remote-control --spawn session` per session (full control of each session), or one server per folder (claude.ai can also start sessions, but the service cannot stop one session alone) | Architect, from the hands-on test | Before E01 starts |
 | **OQ-2 — Session link and ID** | Can the service read each session's ID and link from the CLI's output or files, so it can show the link and resume by `--session-id`? | Hands-on test (Rakhitha runs it) | Before E01 starts |
 | **OQ-3 — Delete on claude.ai** | Does delete also archive the session on claude.ai, or only remove it from the service? | Hands-on test, then E01 | During E01 |
-| **OQ-4 — Worktree with changes** | When a deleted session's worktree has uncommitted changes or an unpushed branch, does delete keep it, warn, or remove it? | Rakhitha, in E01 | During E01 |
 | **OQ-5 — Folder trust** | Should the service check that a folder is trusted and show "not trusted" in the console, given that a background service cannot answer the trust prompt? | E01 | During E01 |
 | **OQ-7 — Blocking the runtime folder** | Which deny rules cover file tools and shell commands on Windows and Linux; whether sandboxing is also needed, since a deny list stops `cat` or `type` on a path but not every script; and whether a CLAUDE.md rule adds anything without writing into the work folder | Architect, checked in the hands-on test | Before E01 starts |
 | **OQ-8 — Internet route** | Which route the install supports first: Cloudflare Tunnel (no open port, HTTPS included), or HTTPS served by the service behind an open port | Architect, with Rakhitha | Before E02 starts |
