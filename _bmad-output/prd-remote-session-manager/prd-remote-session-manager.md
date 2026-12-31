@@ -56,7 +56,7 @@ Rakhitha confirmed the Good bands of OKR-1 and OKR-2. The Passable and Excellent
 
 **In now**
 - A local work-folder list, which the service reads and the console only shows.
-- Start a session in a work folder. **Use a Git worktree** is a checkbox, selected by default. **Permission mode** is a choice on the same form, set at first to the folder's default.
+- Start a session in a work folder. **Use a Git worktree** is a checkbox, selected by default. **Permission mode** is a choice on the same form, set at first to the folder's default. The form also takes a session name.
 - A session list with name, folder, worktree, state, start time and claude.ai link.
 - Stop, start again and delete for each session.
 - The console login, password change and two-factor codes, ported from cursor-agent-helper.
@@ -95,7 +95,7 @@ Rakhitha confirmed the Good bands of OKR-1 and OKR-2. The Passable and Excellent
 - **INV-7 — Service stop stops sessions:** WHEN the service stops, the service shall stop every session process that it started.
 - **INV-8 — Runtime folder closed to sessions:** The service shall start each session process with a deny list that blocks reading and changing anything under the service's runtime folder, which holds its config, state, console auth, logs and program files. The install step writes the deny list into a settings file in the runtime folder as its last step, and the service passes that file with `--settings`, because Claude Code enforces a deny list and only reads a CLAUDE.md file as guidance. A CLAUDE.md rule can add to the deny list (OQ-7).
 - **INV-9 — Development stays open:** The block in INV-8 shall apply only to session processes that the service starts. The repository's own `.claude/settings.json` and CLAUDE.md shall not block the runtime folder, so development sessions can still read and change it.
-- **INV-10 — Runtime folder outside work folders:** IF the work-folder file lists a folder that contains, or is inside, the runtime folder, THEN the service shall refuse to start sessions in that folder.
+- **INV-10 — Runtime folder outside work folders:** IF a work-folder file names a folder that contains, or is inside, the runtime folder, THEN the service shall refuse to start sessions in that folder.
 - **INV-11 — Two-factor codes off the machine:** IF a console request comes from an address other than the machine itself and the console user has no two-factor device enrolled, THEN the service shall allow only the steps that enroll a device.
 - **INV-12 — HTTPS off the machine:** IF a console request comes from an address other than the machine itself without HTTPS, THEN the service shall reject the request.
 - **INV-13 — Login attempts limited:** IF a login fails 5 times in 15 minutes from one address, THEN the service shall reject logins from that address for 15 minutes.
@@ -106,8 +106,8 @@ Rakhitha confirmed the Good bands of OKR-1 and OKR-2. The Passable and Excellent
 
 | Noun | What it is | Major states | Record held by |
 | :- | :- | :- | :- |
-| **Work folder** | A folder on the machine, listed in the local work-folder file | listed, missing on disk, not trusted by Claude Code | The work-folder file (edited only on the machine) |
-| **Session** | One Claude Code conversation that the service started in a work folder | starting, running, stopped, failed, deleted | The service's state files; the conversation itself on claude.ai |
+| **Work folder** | A folder on the machine, defined by one JSON file in the service's config folder; the file name without `.json` is the work folder's name | listed, missing on disk, not trusted by Claude Code | Its JSON file (edited only on the machine) |
+| **Session** | One Claude Code conversation that the service started in a work folder. Its name is `<global prefix>-<work folder name>-<name entered at start>` | starting, running, stopped, failed, deleted | The service's state files; the conversation itself on claude.ai |
 | **Session process** | The `claude remote-control` process that serves one session | alive, exited | The operating system; process ID in the session's state file |
 | **Worktree** | A Git worktree that the service made for one session | created, in use, removed | Git, in the work folder's repository |
 | **Console user** | The person who logs in to the web console | must change password, active, two-factor enrolled | The console auth file |
@@ -145,7 +145,7 @@ flowchart LR
 
 ## Journeys
 
-**UJ-1 — Add a work folder.** On the machine, Rakhitha adds a folder to the work-folder file and trusts the folder in Claude Code once. Within a few seconds the console lists it. (E01)
+**UJ-1 — Add a work folder.** On the machine, Rakhitha adds a JSON file for the folder to the config folder and trusts the folder in Claude Code once. Within a few seconds the console lists it. (E01)
 
 **UJ-2 — Start a session from the phone.** Rakhitha logs in to the console (E02) and chooses **Start** on a work folder, with **Use a Git worktree** selected (E02). The service makes a worktree and starts a session process there (E01). The console shows the session as running, with its link (E02). Rakhitha opens the link and works in claude.ai or the Claude app.
 
@@ -167,7 +167,7 @@ flowchart TD
 
 | ID | Capability | Owning Epics | OKRs Moved |
 | :- | :- | :- | :- |
-| **CAP-1 — Work-folder list** | Read the local work-folder file and watch it for changes | E01 | OKR-1 |
+| **CAP-1 — Work-folder list** | Read the work-folder JSON files and watch them for changes | E01 | OKR-1 |
 | **CAP-2 — Session lifecycle** | Start, stop, start again and delete sessions, with or without a worktree | E01 | OKR-1, OKR-2 |
 | **CAP-3 — Session recovery** | Bring sessions back after a service restart or network loss | E01 | OKR-2 |
 | **CAP-4 — Web console** | Login with two-factor codes, safe internet access, read-only folder list, session list and actions | E02 | OKR-1 |
@@ -177,7 +177,7 @@ flowchart TD
 
 ### E01: Session service
 - Owns CAP-1, CAP-2 and CAP-3.
-- Delivers the Java service, ported from cursor-agent-helper, that reads the work-folder file and runs one session process per session, with state files and logs. Runs in the foreground on Windows first, then Linux.
+- Delivers the Java service, ported from cursor-agent-helper, that reads the work-folder JSON files and runs one session process per session, with state files and logs. Runs in the foreground on Windows first, then Linux.
 - Done when: from a small command-line or HTTP call, a session starts in a worktree, shows on claude.ai, stops, starts again with the same conversation, and is deleted with its worktree.
 - Moves OKR-1 and OKR-2. Needs nothing from other epics.
 - Saved for this epic: "this is ofcourse when running. if we do this during dev we will not be able to dev".
@@ -186,6 +186,7 @@ flowchart TD
 - Saved for this epic (decided, was OQ-6): each work folder sets a default permission mode in the local file, with a service-wide default when a folder sets none; Rakhitha: "per folder. also can this be a setting when opening a session? if posible do it". This needs one process per session (OQ-1).
 - Saved for this epic (decided, was OQ-4): when a deleted session's worktree has uncommitted changes or an unpushed branch, delete keeps the worktree and warns, with a "delete anyway" option.
 - Saved for this epic: "sessions restart automatically in case of a unplanned shutdown".
+- Saved for this epic: "session creation should allow entering a name for sessions. and also there must be a global session name prefix (from configuration file) followed by the name of work folder (name of json file in config)". [ASSUMPTION: the full name is `<prefix>-<work folder>-<entered name>`, and the service adds a short random name when none is entered.]
 - Saved for this epic (decided): each worktree gets a new branch `rcsm/<session-name>`, made from the work folder's current branch.
 - Saved for this epic: "git worktree must be a option when starting the session … selected by default"; "windows come first. but it should work on both windows and linux".
 
@@ -194,6 +195,7 @@ flowchart TD
 - Delivers the console for the machine's owner: the ported login and two-factor codes, safe access over the internet (INV-11 to INV-13), a read-only folder list with **Start**, and the session list with links, **Stop**, **Start** and **Delete**.
 - Done when: UJ-2 and UJ-3 work from a phone browser on a mobile network, over HTTPS, with no terminal on the machine.
 - Moves OKR-1. Needs E01's start, stop and list calls.
+- Saved for this epic: a session-name field on the Start form.
 - Saved for this epic: a permission-mode choice on the Start form, set at first to the folder's default.
 - Saved for this epic: "I want auth on this too so I can access this over web."
 - Saved for this epic: "UI should not allow adding more folders to the list of work folders. that should be a local action only."
@@ -231,4 +233,5 @@ flowchart TD
 ## Assumptions
 
 - Passable and Excellent bands of OKR-1 and OKR-2, and all of OKR-3, are Claude's proposals.
+- A session's full name is `<prefix>-<work folder>-<entered name>`, with a random name when none is entered (E01).
 - E01 is the epic Rakhitha is least sure of (Epic map).
