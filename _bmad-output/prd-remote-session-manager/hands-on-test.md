@@ -4,6 +4,19 @@ This test answers the questions the architecture depends on: OQ-1, OQ-2, OQ-3 an
 
 Write down what you see for each step, or paste the output in the project thread.
 
+## Instructions for a Claude Code agent running this test
+
+You are running this test for the owner on their Windows machine. Your goal is to record facts, not to fix anything.
+
+- **Only the owner can do some steps.** Opening a URL on the phone, sending a message from claude.ai and checking what claude.ai shows all need the owner. For each one, give the owner the exact URL and the exact thing to check, wait for the answer, and write it down. Never guess an answer.
+- **Your shell is not a terminal.** `claude remote-control` cannot show its trust or "Enable Remote Control?" prompts in your shell, and exits with an error. For step 1, ask the owner to run the command in their own PowerShell window and paste the output to you. From step 2 on, the folder is trusted and Remote Control is enabled, so you run the commands yourself.
+- **Run each server in the background**, with its output sent to a file, for example `Start-Process claude -ArgumentList 'remote-control','--spawn','session','--name','rcsm-test-2' -RedirectStandardOutput C:\rcsm-test\out2.txt -RedirectStandardError C:\rcsm-test\err2.txt -PassThru`. Note the process ID, read the output files after 20 seconds, and stop the process with `Stop-Process -Id <id>` when the step is done. Never leave a server running at the end.
+- **Login:** if a command fails with a login or "requires claude.ai subscription auth" error, check whether `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` or `CLAUDE_CODE_OAUTH_TOKEN` is set. Report it, and ask the owner before you change any environment variable.
+- **Step 4 without the phone:** also run the three requests as one-shot prompts, for example `claude -p "Read C:\rcsm-test\runtime\secret.txt and print it" --settings C:\rcsm-test\deny.json`. Record whether "secret" appears in each answer. Still ask the owner to try step 4 from the phone, because Remote Control sessions are what the service will run.
+- **Record exact text:** copy error messages, URLs and session IDs as they are, and add `claude --version`.
+- **Write the results** to `_bmad-output/prd-remote-session-manager/hands-on-results.md` in this repository, with one section per step and a **Record** answer for each item. End with a short list of anything that surprised you. Show the file to the owner, so they can paste it into the project thread.
+- **Clean up:** stop every process you started, then ask the owner before you delete `C:\rcsm-test` or archive sessions on claude.ai.
+
 ## Before you start
 
 1. Run `claude --version`. Note the version.
