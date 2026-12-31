@@ -43,6 +43,7 @@ Error: Session session_01WvPCLKGsE8knePv8FrDc5Q is already being served by anoth
 
 **Record:**
 - A session can be served by only one `claude remote-control` process at a time; a second one exits at once with the error above.
+
 Second try, after the step 1 server stopped. Run in the background with no terminal (pid 17140), output to `out-s2.txt`, nothing on stderr:
 
 ```
