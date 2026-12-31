@@ -34,7 +34,7 @@ sources:
 
 **What this is:** a service on the remote machine, with a web console. Someone on the machine lists the **work folders** in a local file. From the console, Rakhitha starts a **session** in any work folder (in its own Git **worktree** by default), sees every session the service runs with its claude.ai link, and stops, starts again or deletes each one. Then they work in the session from claude.ai or the Claude app as usual.
 
-**Users:** the machine's owner, as the only console user. Collaborators who share a session through claude.ai are not users of this service. [ASSUMPTION: one console user per machine, as in cursor-agent-helper.]
+**Users:** the machine's owner, as the only console user. This is a personal development tool: one console login per machine, and no multi-user deployments, even when other people download it. Collaborators who share a session through claude.ai are not users of this service.
 
 **This is a change to an existing product:** it ports cursor-agent-helper and keeps its Java code where that code works.
 
@@ -68,6 +68,7 @@ sources:
 - Other per-session settings, such as the model: brought in when a default is not enough.
 
 **Never**
+- More than one console user, or roles and sharing in the console.
 - Adding, editing or removing work folders from the console.
 - Running Claude itself, storing conversations, or copying what claude.ai already shows.
 - API-key or long-lived-token login (Remote Control refuses them).
@@ -226,6 +227,5 @@ flowchart TD
 
 ## Assumptions
 
-- One console user per machine (Problem and users).
 - All OKR bands are Claude's proposals (OKR-1, OKR-2, OKR-3).
 - E01 is the epic Rakhitha is least sure of (Epic map).
