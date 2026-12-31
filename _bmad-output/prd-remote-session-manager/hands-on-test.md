@@ -114,3 +114,38 @@ The design is now one folder server per work folder, with claude.ai starting the
 5. Stop the server. Run `git worktree list` and **record** which worktrees are left, and whether they are `locked`.
 
 Add the answers to `hands-on-results.md` under a new `## 6.` heading.
+
+## 7. Bringing sessions back (follow-up)
+
+Step 6 showed that a folder server killed with `Stop-Process -Force` does not bring back its sessions when it starts again. The docs say a server stopped with Ctrl+C does. This step checks how the service can stop a server cleanly, and how it can bring sessions back after a real crash. The agent instructions above apply. Use a folder server started as in step 6.1, and start two sessions from claude.ai as in step 6.2 before each part. In each session, ask Claude to remember a different word.
+
+### 7.1 Clean stop, then start again
+
+1. **Owner:** in your own PowerShell window, start the folder server as in step 6.1, start two sessions from claude.ai, then press Ctrl+C in that window.
+   - **Record:** what the server prints as it stops.
+2. Start the same command again, in the background, with output sent to a file.
+   - **Record:** which sessions the log lists as "Connected" within 60 seconds.
+   - **Record (owner):** do both sessions show online, and does each remember its word?
+
+### 7.2 Stopping without a terminal
+
+The service has no terminal, so it cannot press Ctrl+C. For each way below, start the folder server in the background, start two sessions from claude.ai, stop the server that way, start it again, and **record** whether both sessions come back:
+
+1. `taskkill /PID <id>` (without `/F`).
+2. Closing the server's standard input: start it with `Start-Process ... -RedirectStandardInput C:\rcsm-test\empty.txt` (an empty file), and record whether it keeps running at all.
+3. Anything `claude remote-control --help` lists for stopping a server, if there is one.
+
+### 7.3 After a crash, one session in its own worktree
+
+1. Start the folder server and two sessions from claude.ai, then kill the server with `Stop-Process -Force`. Note both session IDs from the log.
+2. Start the folder server again in `C:\rcsm-test\repo`.
+3. While it runs, start `claude remote-control --session-id <first ID>` **inside that session's worktree** (`C:\rcsm-test\repo\.claude\worktrees\bridge-cse_<id>`, where `<id>` is the part after `session_`), and do the same for the second session in its worktree.
+   - **Record:** does each start, or is it refused as "already served"? Which session ID does each log as "Connected": the one asked for or another?
+   - **Record (owner):** does each session come back online, with its word and its files?
+4. **Record:** with `--session-id` run in the main folder instead (as in step 6.3b), which session connects? Repeat it twice, once for each ID.
+
+### 7.4 Session names
+
+**Record (owner):** when the server is started with `--remote-control-session-name-prefix home-pc-repo` and with `--name rcsm-test-name`, where does either name show on claude.ai: in the session list, the environment or computer name, or nowhere?
+
+Add the answers to `hands-on-results.md` under a new `## 7.` heading.
