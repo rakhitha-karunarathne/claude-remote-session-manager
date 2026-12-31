@@ -98,6 +98,7 @@ sources:
 - **INV-11 — Two-factor codes off the machine:** IF a console request comes from an address other than the machine itself and the console user has no two-factor device enrolled, THEN the service shall allow only the steps that enroll a device.
 - **INV-12 — HTTPS off the machine:** IF a console request comes from an address other than the machine itself without HTTPS, THEN the service shall reject the request.
 - **INV-13 — Login attempts limited:** IF a login fails 5 times in 15 minutes from one address, THEN the service shall reject logins from that address for 15 minutes.
+- **INV-14 — Sessions come back after restart:** WHEN the service starts, the service shall start again each session that was running when the service stopped.
 
 ## Shared nouns and seams
 
