@@ -56,7 +56,7 @@ sources:
 
 **In now**
 - A local work-folder list, which the service reads and the console only shows.
-- Start a session in a work folder. **Use a Git worktree** is a checkbox, selected by default.
+- Start a session in a work folder. **Use a Git worktree** is a checkbox, selected by default. **Permission mode** is a choice on the same form, set at first to the folder's default.
 - A session list with name, folder, worktree, state, start time and claude.ai link.
 - Stop, start again and delete for each session.
 - The console login, password change and two-factor codes, ported from cursor-agent-helper.
@@ -65,7 +65,7 @@ sources:
 
 **Later**
 - Docker image: brought in when a Linux host needs it, as cursor-agent-helper did.
-- Per-session settings beyond the worktree option, such as permission mode or model: brought in when a default per folder is not enough.
+- Other per-session settings, such as the model: brought in when a default is not enough.
 
 **Never**
 - Adding, editing or removing work folders from the console.
@@ -180,6 +180,7 @@ flowchart TD
 - Saved for this epic: "this is ofcourse when running. if we do this during dev we will not be able to dev".
 - Saved for this epic: "we can block the entire runtime and config structure from agents".
 - Saved for this epic: "the config folders should be [blocked] to any sessions to read or modify using claude.md files".
+- Saved for this epic (decided, was OQ-6): each work folder sets a default permission mode in the local file, with a service-wide default when a folder sets none; Rakhitha: "per folder. also can this be a setting when opening a session? if posible do it". This needs one process per session (OQ-1).
 - Saved for this epic (decided, was OQ-4): when a deleted session's worktree has uncommitted changes or an unpushed branch, delete keeps the worktree and warns, with a "delete anyway" option.
 - Saved for this epic: "git worktree must be a option when starting the session … selected by default"; "windows come first. but it should work on both windows and linux".
 
@@ -188,6 +189,7 @@ flowchart TD
 - Delivers the console for the machine's owner: the ported login and two-factor codes, safe access over the internet (INV-11 to INV-13), a read-only folder list with **Start**, and the session list with links, **Stop**, **Start** and **Delete**.
 - Done when: UJ-2 and UJ-3 work from a phone browser on a mobile network, over HTTPS, with no terminal on the machine.
 - Moves OKR-1. Needs E01's start, stop and list calls.
+- Saved for this epic: a permission-mode choice on the Start form, set at first to the folder's default.
 - Saved for this epic: "I want auth on this too so I can access this over web."
 - Saved for this epic: "UI should not allow adding more folders to the list of work folders. that should be a local action only."
 
@@ -211,7 +213,6 @@ flowchart TD
 | **OQ-5 — Folder trust** | Should the service check that a folder is trusted and show "not trusted" in the console, given that a background service cannot answer the trust prompt? | E01 | During E01 |
 | **OQ-7 — Blocking the runtime folder** | Which deny rules cover file tools and shell commands on Windows and Linux; whether sandboxing is also needed, since a deny list stops `cat` or `type` on a path but not every script; and whether a CLAUDE.md rule adds anything without writing into the work folder | Architect, checked in the hands-on test | Before E01 starts |
 | **OQ-8 — Internet route** | Which route the install supports first: Cloudflare Tunnel (no open port, HTTPS included), or HTTPS served by the service behind an open port | Architect, with Rakhitha | Before E02 starts |
-| **OQ-6 — Permission mode** | Which permission mode do new sessions start in (for example the Claude Code default, or `acceptEdits`)? One for the whole service, or one per folder? | Rakhitha, in E01 | During E01 |
 
 **Risks**
 - **Login on a Windows service:** Remote Control needs a claude.ai subscription login, which belongs to a Windows user. A service under LocalSystem has none. E03 runs the service under the owner's account, and the hands-on test checks it.
