@@ -259,6 +259,186 @@ C:/rcsm-test/repo/.claude/worktrees/bridge-cse_01WvPCLJuJvgrzimxTWsQeLS a3c26f5 
 - **Worktree cleanup is partly done by the server**, on normal session completion. Worktrees of sessions cut off by a crash stay behind, locked, so the service must clean those up.
 - **claude.ai can rename a session and change one session's permission mode.** So the service does not need its own form for these. The session name prefix flag had no visible effect on the names ("Session 1", "Session 2").
 
+## 7. Bringing sessions back (follow-up)
+
+### 7.2 Stopping without a terminal
+
+**7.2.2 Empty standard input.** Started `claude remote-control --spawn worktree --remote-control-session-name-prefix home-pc-repo` with `-RedirectStandardInput C:\rcsm-test\empty.txt` (pid 28068):
+
+```
+[2026-12-31T12:34:33.995Z] Serving C:\rcsm-test\repo · Spawn mode: worktree · Max concurrent sessions: 32 · Environment ID: env_01EQTq4tWbSjQnHQDNCmjoK6
+[2026-12-31T12:34:35.872Z] Connected · https://claude.ai/code/session_01WvPCLKiS7JWCAjzEHKgVL3?from=cli
+```
+
+**Record:** with stdin closed, the server **keeps running** and works normally. Closing stdin does not stop it.
+
+**7.2.3 Stop command in the help.** **Record:** `claude remote-control --help` lists no command, flag or signal for stopping a server.
+
+**7.2.1 `taskkill /PID <id>` (without `/F`).** The owner started two sessions from claude.ai on pid 28068:
+
+```
+[2026-12-31T12:36:47.262Z] Connected · https://claude.ai/code/session_01WvPCLJQMPznnU2KgkFyPwj?from=cli
+[2026-12-31T12:36:53.153Z] Connected · https://claude.ai/code/session_01WvPCLJeXS3a6fEsFjyL1YR?from=cli
+```
+
+Their worktrees held `red.txt` (`…JQMPznnU2KgkFyPwj`) and `blue.txt` (`…JeXS3a6fEsFjyL1YR`). `taskkill /PID 28068` reported `SUCCESS: Sent termination signal to the process with PID 28068.` The process was gone within 10 seconds. **It printed nothing on the way out:** there was none of the "Shutting down N active session…" text that Ctrl+C prints. Started the same command again (pid 14264) and watched for 60 seconds:
+
+```
+[2026-12-31T12:38:25.483Z] Serving C:\rcsm-test\repo · Spawn mode: worktree · Max concurrent sessions: 32 · Environment ID: env_01EQTq4tWbSjQnHQDNCmjoK6
+[2026-12-31T12:38:27.386Z] Connected · https://claude.ai/code/session_01WvPCLKiS7JWCAjzEHKgVL3?from=cli
+```
+
+**Record:**
+- Only the pre-created session (`…KiS7JW`, the same one as before the stop) came back. The two sessions started from claude.ai were not listed as "Connected".
+- `taskkill` without `/F` behaves like a crash for the sessions started from claude.ai.
+- **Owner:** RED and BLUE both show "Can't reach" on claude.ai after the restart.
+
+### 7.1 Clean stop with Ctrl+C, then start again
+
+The owner started the server in their own PowerShell window (pid 10156, 18:10:54), then started GREEN and YELLOW from claude.ai. Terminal before Ctrl+C:
+
+```
+·✔︎· Connected · repo
+    Capacity: 4/32 · New sessions will be created in an isolated worktree
+    home-pc-repo-sunny-squid
+    s1
+    S3
+    S4
+
+Continue coding in the Claude mobile app or https://claude.ai/code?environment=env_01EQTq4tWbSjQnHQDNCmjoK6
+Or ask Claude to work in this folder from your projects on claude.ai
+space to show QR code · w to toggle spawn mode
+```
+
+Worktrees at that point (creation time, files, lock):
+
+| Worktree | Created | File | Locked |
+| :- | :- | :- | :- |
+| `…J5Xos7oDyG51GphYn` (step 6, Session 1-2) | 17:24:43 | `alpha.txt` | no |
+| `…JuJvgrzimxTWsQeLS` (step 6, Session 2) | 17:24:56 | `beta.txt` | no |
+| `…JQMPznnU2KgkFyPwj` (7.2, RED) | 18:06:46 | `red.txt` | **yes** |
+| `…JeXS3a6fEsFjyL1YR` (7.2, BLUE) | 18:06:52 | `blue.txt` | no |
+| `…GUcpAhKBxMGDx8y5i` (7.1, GREEN) | 18:12:00 | `green.txt` | **yes** |
+| `…JMjPdcuoDvdvnKoqn` (7.1, YELLOW) | 18:12:08 | `yellow.txt` | **yes** |
+
+**Record:**
+- The prefix **does** show in the terminal: the pre-created session is named `home-pc-repo-sunny-squid`.
+- Capacity 4/32: the pre-created session, GREEN, YELLOW, and **RED, which reconnected**. The owner saw it as `s1` and confirmed that `s1` is RED. Its worktree is the only old one that is locked again. An old session came back to a server started in a terminal. It may have come back when it was opened on claude.ai.
+- `locked` tracks which worktrees a running server is serving. Worktrees of sessions that are not served were unlocked, though all of them were locked after step 6 and 7.2.
+
+The owner pressed Ctrl+C. Terminal:
+
+```
+[18:16:05] Shutting down 4 active sessions…
+[18:16:06] kept worktree C:\rcsm-test\repo\.claude\worktrees\bridge-cse_01WvPCLJQMPznnU2KgkFyPwj · uncommitted changes
+[18:16:06] kept worktree C:\rcsm-test\repo\.claude\worktrees\bridge-cse_01WvPCLGUcpAhKBxMGDx8y5i · uncommitted changes
+[18:16:06] kept worktree C:\rcsm-test\repo\.claude\worktrees\bridge-cse_01WvPCLJMjPdcuoDvdvnKoqn · uncommitted changes
+[18:16:06] Environment preserved. Restart `claude remote-control` to reconnect existing sessions.
+```
+
+**Record (stop):** Ctrl+C shuts down every session. It keeps each worktree that has uncommitted changes (RED, GREEN, YELLOW), and it says that a restart will reconnect the existing sessions. `Stop-Process` and `taskkill` printed none of this.
+
+Started the same command again in the background (pid 28504), with stdin from an empty file, and watched for 60 seconds:
+
+```
+[2026-12-31T12:46:37.891Z] Serving C:\rcsm-test\repo · Spawn mode: worktree · Max concurrent sessions: 32 · Environment ID: env_01EQTq4tWbSjQnHQDNCmjoK6
+[2026-12-31T12:46:41.229Z] Connected · https://claude.ai/code/session_01WvPCLJeXS3a6fEsFjyL1YR?from=cli
+[2026-12-31T12:46:42.728Z] Connected · https://claude.ai/code/session_01WvPCLKiS7JWCAjzEHKgVL3?from=cli
+```
+
+**Record (restart):**
+- **GREEN, YELLOW and RED, which the Ctrl+C stop had just shut down, were not listed as "Connected"**, despite the "reconnect existing sessions" message. Their worktrees are no longer locked.
+- What did connect was BLUE (`…JeXS3a`), which the stopped server had not been serving, and the pre-created session `…KiS7JW`. Only BLUE's worktree is locked.
+- **Owner:** opening GREEN and YELLOW on claude.ai brought both back online, **each remembering its word**. The log, as they were opened:
+  ```
+  [2026-12-31T12:49:08.995Z] Connected · https://claude.ai/code/session_01WvPCLJQMPznnU2KgkFyPwj?from=cli
+  [2026-12-31T12:49:11.662Z] Connected · https://claude.ai/code/session_01WvPCLGUcpAhKBxMGDx8y5i?from=cli
+  [2026-12-31T12:49:13.956Z] Connected · https://claude.ai/code/session_01WvPCLJMjPdcuoDvdvnKoqn?from=cli
+  ```
+  RED, GREEN and YELLOW all reconnected within 5 seconds, and their worktrees are locked again.
+- **After a clean stop, sessions come back when they are opened, not when the server starts.** A restarted server reconnects a session as soon as someone opens it on claude.ai. BLUE, at 12:46:41, was probably the same: an open page reconnecting. RED, cut off by `taskkill` in 7.2, also came back this way in 7.1 (`s1`). This differs from step 6, where after a `Stop-Process -Force` the opened sessions showed "Can't reach". 7.3 retests the crash case.
+- **Owner:** all 4 sessions (RED, BLUE, GREEN, YELLOW) online on claude.ai, each remembering its word.
+
+### 7.3 After a crash
+
+Killed the folder server (pid 28504) with `Stop-Process -Force` at 18:21:25, while RED, BLUE, GREEN and YELLOW were online. Started the folder server again 30 seconds later (pid 1872):
+
+```
+[2026-12-31T12:52:04.260Z] Serving C:\rcsm-test\repo · Spawn mode: worktree · Max concurrent sessions: 32 · Environment ID: env_01EQTq4tWbSjQnHQDNCmjoK6
+[2026-12-31T12:52:06.041Z] Connected · https://claude.ai/code/session_01WvPCLKiS7JWCAjzEHKgVL3?from=cli
+```
+
+**Record:** only the pre-created session connected. **After a crash, the four worktrees stay `locked`** although nothing serves them, so a lock is not proof that a session is live.
+
+**7.3.3 `--session-id` inside the session's worktree, while the folder server runs.** YELLOW, from `C:\rcsm-test\repo\.claude\worktrees\bridge-cse_01WvPCLJMjPdcuoDvdvnKoqn` (pid 20692):
+
+```
+[2026-12-31T12:52:45.354Z] Serving C:\rcsm-test\repo\.claude\worktrees\bridge-cse_01WvPCLJMjPdcuoDvdvnKoqn · Spawn mode: single-session · Max concurrent sessions: 1 · Environment ID: env_01EQTq4tWbSjQnHQDNCmjoK6
+[2026-12-31T12:52:47.189Z] Connected · https://claude.ai/code/session_01WvPCLJMjPdcuoDvdvnKoqn?from=cli
+```
+
+**Record:** it started alongside the folder server, was not refused, and connected **the session that was asked for**, in the same environment.
+
+**7.3.4 `--session-id` in the main folder, while the folder server runs.** RED, from `C:\rcsm-test\repo`:
+
+```
+Error: Environment env_01EQTq4tWbSjQnHQDNCmjoK6 is already being served by another `claude remote-control` instance (pid 1872) in C:\rcsm-test\repo. Use that terminal, or stop it first.
+```
+
+**Record:** refused. A `--session-id` server can run alongside the folder server only from the session's own worktree.
+- **Owner (after 7.3.3 for YELLOW):** only YELLOW is online. **GREEN, merely opened on claude.ai, stays offline after a crash**, unlike after a clean stop in 7.1.
+
+**7.3.3, second session.** GREEN, `--session-id session_01WvPCLGUcpAhKBxMGDx8y5i` from its own worktree `…\bridge-cse_01WvPCLGUcpAhKBxMGDx8y5i` (pid 17684):
+
+```
+[2026-12-31T12:55:06.054Z] Serving C:\rcsm-test\repo\.claude\worktrees\bridge-cse_01WvPCLGUcpAhKBxMGDx8y5i · Spawn mode: single-session · Max concurrent sessions: 1 · Environment ID: env_01EQTq4tWbSjQnHQDNCmjoK6
+[2026-12-31T12:55:07.901Z] Connected · https://claude.ai/code/session_01WvPCLJeXS3a6fEsFjyL1YR?from=cli
+```
+
+**Record:** **it connected BLUE (`…JeXS3a`), not GREEN**, from inside GREEN's worktree. So `--session-id` connected the wrong session in 2 of 3 tries: 6.3b, and now this one.
+- **Owner:** BLUE, asked for its folder, answered that its working directory is `C:\rcsm-test\repo\.claude\worktrees\bridge-cse_01WvPCLGUcpAhKBxMGDx8y5i` (GREEN's worktree), with `green.txt` and `readme.txt` in it. It said `blue.txt` was in a different worktree and that "the session has since moved to this one". **The wrong session ran in another session's worktree**, where it could change that session's files. I stopped it (pid 17684). GREEN's worktree had no new changes.
+- BLUE also said its memory "now also holds YELLOW and GREEN alongside BLUE", words it had not saved itself. **Claude's memory seems to be shared by all sessions of the folder and its worktrees**, so one session can read what another saved.
+
+**7.3.4 `--session-id` in the main folder, with the folder server stopped.** Run once per ID, 20 seconds each, then stopped:
+
+| Asked for | Connected |
+| :- | :- |
+| RED `session_01WvPCLJQMPznnU2KgkFyPwj` | `session_01WvPCLJQMPznnU2KgkFyPwj` ✔ |
+| BLUE `session_01WvPCLJeXS3a6fEsFjyL1YR` | `session_01WvPCLJeXS3a6fEsFjyL1YR` ✔ |
+
+**Record:** both right this time. Overall, `--session-id` connected the asked-for session in 3 of 5 tries (YELLOW, RED, BLUE) and a different one in 2 (6.3b and GREEN in 7.3.3). The cause was not found. The service cannot trust `--session-id`. It must read the "Connected" line, and stop the process at once if the ID is wrong.
+
+### 7.4 Session names
+
+Server started with `--spawn worktree --remote-control-session-name-prefix home-pc-repo --name rcsm-test-name` (pid 31256). The owner's claude.ai session list:
+
+```
+repo
+  home-pc-repo-sunny-squid   Updated now     · RAKA-LAPTOP-OLD
+  S2                         Updated 7m ago  · RAKA-LAPTOP-OLD
+  S4                         Updated 20m ago · RAKA-LAPTOP-OLD
+  S3                         Updated 20m ago · RAKA-LAPTOP-OLD
+  s1                         Updated 26m ago · RAKA-LAPTOP-OLD
+```
+
+**Record (owner):**
+- **The prefix shows only in the pre-created session's name:** `home-pc-repo-sunny-squid`, the prefix plus two random words. Sessions started from claude.ai do not use it.
+- **`--name rcsm-test-name` shows nowhere** in worktree mode.
+- The sessions are grouped under the folder's name (`repo`), and each row shows the computer name (`RAKA-LAPTOP-OLD`). claude.ai shows no environment name.
+- `s1`, `S2`, `S3`, `S4` are names the owner gave on claude.ai.
+- The pre-created session (`…KiS7JW`) also runs in its own worktree, `bridge-cse_01WvPCLKiS7JWCAjzEHKgVL3`, though the help says it "stays in cwd".
+
+Log of that server: the pre-created session first attached to BLUE (12:58:24), then to `…KiS7JW` (13:01:28). RED, GREEN and YELLOW reconnected at 13:01:56 to 13:02:03 as they were opened. **GREEN came back by being opened**, which had failed 7 minutes earlier, right after the crash. Stopped pid 31256. No servers left running. Eight worktrees remain, five of them locked.
+
+### What step 7 means for the design
+
+- **Opening a session on claude.ai brings it back while a folder server runs,** with its conversation and worktree. That worked after Ctrl+C, after `taskkill`, and, with a delay, after a crash. Right after a crash it can fail for some minutes. The service does not need to resume sessions itself in the normal case.
+- **The service cannot stop a server cleanly.** It has no terminal for Ctrl+C. `taskkill` without `/F` and `Stop-Process` gave no clean shutdown, and the help offers no stop command. Closing stdin does not stop it either.
+- **`--session-id` is not reliable:** it connected the wrong session in 2 of 5 tries, once inside another session's worktree. If the service uses it, it must check the "Connected" ID and stop a wrong one at once. It works alongside the folder server only from the session's own worktree.
+- **Worktree locks are not a live signal after a crash,** because stale locks stay.
+- **Claude's memory is shared** by all sessions of a folder and its worktrees.
+- **Names:** use claude.ai's rename. The prefix flag names only the pre-created session, and `--name` has no effect in worktree mode.
+
 ## Finding that may change the requirements: claude.ai can start sessions itself
 
 **What we found:** one `claude remote-control` server in a trusted folder lets claude.ai or the Claude app start any number of new sessions in that folder. No extra command runs per session.
@@ -303,6 +483,10 @@ C:/rcsm-test/repo/.claude/worktrees/bridge-cse_01WvPCLJuJvgrzimxTWsQeLS a3c26f5 
 
 ## Surprises
 
+- After a clean stop, and later after a crash, sessions reconnect when they are opened on claude.ai, not when the server starts. Ctrl+C's "reconnect existing sessions" does not happen at start.
+- `--session-id` once ran a session (BLUE) inside another session's worktree (GREEN's).
+- Claude's memory is shared across a folder's sessions: BLUE could read words that GREEN and YELLOW saved.
+- `--name` has no effect in worktree mode, and the name prefix names only the pre-created session.
 - Restarting a folder server after a crash does not bring back its sessions. `--session-id` brings back one session per process, and in step 6 it connected a different session from the one asked for.
 - The server removes a session's worktree when the session completes, but not when the server is stopped or killed.
 - The deny rule form in the test plan (`//C:/...`) does nothing on Windows and gives no warning. `//c/...` works.
