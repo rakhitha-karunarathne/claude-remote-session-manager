@@ -155,6 +155,110 @@ C:/rcsm-test/repo/.claude/worktrees/bridge-cse_01WvPCLGQrqvpBExvetcrdup a3c26f5 
 - After the server was stopped, the worktree was left behind, still `locked`. The service must clean these up.
 - Not checked: whether both sessions answered while running work at the same moment.
 
+## 6. Restart with two sessions (follow-up)
+
+### 6.1 Start the folder server
+
+`claude remote-control --spawn worktree --remote-control-session-name-prefix home-pc-repo` in `C:\rcsm-test\repo`, in the background (pid 13304), `out-s6a.txt`:
+
+```
+[2026-12-31T11:51:41.010Z] Serving C:\rcsm-test\repo · Spawn mode: worktree · Max concurrent sessions: 32 · Environment ID: env_01EQTq4tWbSjQnHQDNCmjoK6
+[2026-12-31T11:51:42.945Z] Connected · https://claude.ai/code/session_01WvPCLKGsE8knePv8FrDc5Q?from=cli
+```
+
+**Record:**
+- Environment ID: **`env_01EQTq4tWbSjQnHQDNCmjoK6`**. It is the same as in steps 2 to 5: the ID belongs to the folder and stays the same across restarts.
+- The first "Connected" line is `rcsm-test-1` again. The pre-created session reattached to the folder's old session, as in step 3.
+- `C:\rcsm-test` had not been deleted, so step 5's worktree `bridge-cse_01WvPCLGQrqvpBExvetcrdup` was still there, locked.
+
+### 6.2 Two sessions started from claude.ai
+
+Log lines after the owner started two sessions:
+
+```
+[2026-12-31T11:53:41.975Z] Connected · https://claude.ai/code/session_01WvPCLGQrqvpBExvetcrdup?from=cli
+[2026-12-31T11:54:44.214Z] Connected · https://claude.ai/code/session_01WvPCLJ5Xos7oDyG51GphYn?from=cli
+[2026-12-31T11:54:57.407Z] Connected · https://claude.ai/code/session_01WvPCLJuJvgrzimxTWsQeLS?from=cli
+```
+
+`git worktree list`:
+
+```
+C:/rcsm-test/repo/.claude/worktrees/bridge-cse_01WvPCLGQrqvpBExvetcrdup a3c26f5 [worktree-bridge-cse_01WvPCLGQrqvpBExvetcrdup] locked
+C:/rcsm-test/repo/.claude/worktrees/bridge-cse_01WvPCLJ5Xos7oDyG51GphYn a3c26f5 [worktree-bridge-cse_01WvPCLJ5Xos7oDyG51GphYn] locked
+C:/rcsm-test/repo/.claude/worktrees/bridge-cse_01WvPCLJuJvgrzimxTWsQeLS a3c26f5 [worktree-bridge-cse_01WvPCLJuJvgrzimxTWsQeLS] locked
+```
+
+**Record:**
+- The two new sessions are `session_01WvPCLJ5Xos7oDyG51GphYn` and `session_01WvPCLJuJvgrzimxTWsQeLS`. Each has its own locked worktree.
+- Step 5's session (`…GQrqvpBExvetcrdup`) also reconnected, to its existing worktree, without any new command.
+- The worktrees held the files the sessions made: `alpha.txt` (content `alpha`) in `…J5Xos7oDyG51GphYn`, and `beta.txt` (content `beta`) in `…JuJvgrzimxTWsQeLS`.
+- claude.ai names the sessions **"Session 1"** and **"Session 2"**. `--remote-control-session-name-prefix home-pc-repo` did not show in those names.
+- **Rename (owner): yes.** "Session 1" was renamed to "Session 1-2" on claude.ai.
+- **Permission mode per session (owner): yes.** The owner changed Session 1's permission mode on claude.ai, so it stopped asking before acting. Only Session 2 then asked for approval before writing its file.
+- The old sessions ended by themselves. The log says:
+  ```
+  [2026-12-31T11:55:07.460Z] Session disconnected · session_01WvPCLKGsE8knePv8FrDc5Q
+  [2026-12-31T11:55:07.464Z] Session completed (3m 25s) cse_01WvPCLKGsE8knePv8FrDc5Q
+  [2026-12-31T11:55:15.400Z] Session disconnected · session_01WvPCLGQrqvpBExvetcrdup
+  [2026-12-31T11:55:15.402Z] Session completed (1m 33s) cse_01WvPCLGQrqvpBExvetcrdup
+  [2026-12-31T11:55:17.573Z] removed worktree C:\rcsm-test\repo\.claude\worktrees\bridge-cse_01WvPCLGQrqvpBExvetcrdup
+  ```
+  **The server removed step 5's worktree when that session completed.** So the server does clean up a worktree on its own when a session ends normally.
+
+### 6.3 Restart after a crash
+
+Killed pid 13304 with `Stop-Process -Force` at 17:30:20 local time, waited 60 seconds, then started the same command again (pid 3368), `out-s6b.txt`:
+
+```
+[2026-12-31T12:01:23.955Z] Serving C:\rcsm-test\repo · Spawn mode: worktree · Max concurrent sessions: 32 · Environment ID: env_01EQTq4tWbSjQnHQDNCmjoK6
+[2026-12-31T12:01:25.810Z] Connected · https://claude.ai/code/session_01WvPCLGdPfho13pe9Z4UuLL?from=cli
+```
+
+**Record:**
+- Same environment ID after the restart.
+- In the first 30 seconds, only a **new** pre-created session (`session_01WvPCLGdPfho13pe9Z4UuLL`) connected. Session 1-2 and Session 2 were **not** listed as "Connected".
+- Both worktrees survived the kill, still locked.
+- **Owner:** opening the sessions on claude.ai after the restart showed: "Can't reach RAKA-LAPTOP-OLD. It may be asleep, offline, or on a network where Remote Control isn't available. If this session doesn't reconnect when the computer's back, reopen it there with Remote Control on." No new "Connected" line appeared in the log. **The restarted folder server does not bring back the sessions it served before the crash.**
+
+### 6.3b Resume one session by ID
+
+Stopped the restarted server (pid 3368). Started `claude remote-control --session-id session_01WvPCLJ5Xos7oDyG51GphYn` in `C:\rcsm-test\repo` (pid 19124), `out-s6c.txt`:
+
+```
+[2026-12-31T12:09:43.064Z] Serving C:\rcsm-test\repo · Spawn mode: single-session · Max concurrent sessions: 1 · Environment ID: env_01EQTq4tWbSjQnHQDNCmjoK6
+[2026-12-31T12:09:44.962Z] Connected · https://claude.ai/code/session_01WvPCLJuJvgrzimxTWsQeLS?from=cli
+```
+
+**Record:**
+- `--session-id` runs a single-session server, so it can bring back only one session per process.
+- **It connected a different session from the one asked for:** `…JuJvgrzimxTWsQeLS` instead of `…J5Xos7oDyG51GphYn`.
+- **Owner:** **Session 2** came back online, so `…JuJvgrzimxTWsQeLS` is Session 2 and `…J5Xos7oDyG51GphYn` is Session 1-2. The "remember a word" part of 6.2 was not done, so recall was not tested that way.
+- **Owner:** Session 2 remembered being asked to create `beta.txt`, and it said it was working in its worktree. **A session brought back by `--session-id` keeps its conversation and its worktree.**
+
+### 6.4 Network offline (optional)
+
+**Record:** skipped, because it would also cut off the agent running the test.
+
+### 6.5 Worktrees left after stopping
+
+Stopped pid 19124. No `claude remote-control` processes left running. `git worktree list`:
+
+```
+C:/rcsm-test/repo                                                       a3c26f5 [master]
+C:/rcsm-test/repo/.claude/worktrees/bridge-cse_01WvPCLJ5Xos7oDyG51GphYn a3c26f5 [worktree-bridge-cse_01WvPCLJ5Xos7oDyG51GphYn] locked
+C:/rcsm-test/repo/.claude/worktrees/bridge-cse_01WvPCLJuJvgrzimxTWsQeLS a3c26f5 [worktree-bridge-cse_01WvPCLJuJvgrzimxTWsQeLS] locked
+```
+
+**Record:** both session worktrees are left, still `locked`. The server removes a worktree only when its session completes, as with step 5's at 11:55. It does not remove worktrees when the server stops or is killed.
+
+### What step 6 means for the folder-server design
+
+- **A crash loses the sessions until each one is brought back.** Restarting the folder server keeps the environment ID but does not reconnect the sessions it served. claude.ai shows them as "Can't reach <computer>".
+- **They can be brought back, one process each.** `--session-id <id>` brings back the conversation and the worktree, but in a single-session server. That conflicts with "one server per folder", and in this run it connected a different session from the one asked for. The service would need to keep its own list of session IDs, check which session actually connected, and decide how to serve several of them after a crash.
+- **Worktree cleanup is partly done by the server**, on normal session completion. Worktrees of sessions cut off by a crash stay behind, locked, so the service must clean those up.
+- **claude.ai can rename a session and change one session's permission mode.** So the service does not need its own form for these. The session name prefix flag had no visible effect on the names ("Session 1", "Session 2").
+
 ## Finding that may change the requirements: claude.ai can start sessions itself
 
 **What we found:** one `claude remote-control` server in a trusted folder lets claude.ai or the Claude app start any number of new sessions in that folder. No extra command runs per session.
@@ -199,6 +303,8 @@ C:/rcsm-test/repo/.claude/worktrees/bridge-cse_01WvPCLGQrqvpBExvetcrdup a3c26f5 
 
 ## Surprises
 
+- Restarting a folder server after a crash does not bring back its sessions. `--session-id` brings back one session per process, and in step 6 it connected a different session from the one asked for.
+- The server removes a session's worktree when the session completes, but not when the server is stopped or killed.
 - The deny rule form in the test plan (`//C:/...`) does nothing on Windows and gives no warning. `//c/...` works.
 - A permission deny rule is not a sandbox. In one-shot runs and over Remote Control alike, a script run through the shell read the denied file. The runtime folder needs protection at the OS level, such as a separate Windows account or NTFS permissions, not only a settings rule.
 - `--spawn session --name <new name>` in a folder that already had a session reattached to that session (`rcsm-test-1`) every time, and the new name was ignored. In the help, reattaching is described only for `--continue` and `--session-id`.
