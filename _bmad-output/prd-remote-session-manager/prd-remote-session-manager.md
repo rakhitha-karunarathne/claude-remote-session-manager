@@ -94,10 +94,10 @@ sources:
 - **INV-7 — Service stop stops sessions:** WHEN the service stops, the service shall stop every session process that it started.
 - **INV-8 — Runtime folder closed to sessions:** The service shall start each session process with a deny list that blocks reading and changing anything under the service's runtime folder, which holds its config, state, console auth, logs and program files. The install step writes the deny list into a settings file in the runtime folder as its last step, and the service passes that file with `--settings`, because Claude Code enforces a deny list and only reads a CLAUDE.md file as guidance. A CLAUDE.md rule can add to the deny list (OQ-7).
 - **INV-9 — Development stays open:** The block in INV-8 shall apply only to session processes that the service starts. The repository's own `.claude/settings.json` and CLAUDE.md shall not block the runtime folder, so development sessions can still read and change it.
+- **INV-10 — Runtime folder outside work folders:** IF the work-folder file lists a folder that contains, or is inside, the runtime folder, THEN the service shall refuse to start sessions in that folder.
 - **INV-11 — Two-factor codes off the machine:** IF a console request comes from an address other than the machine itself and the console user has no two-factor device enrolled, THEN the service shall allow only the steps that enroll a device.
 - **INV-12 — HTTPS off the machine:** IF a console request comes from an address other than the machine itself without HTTPS, THEN the service shall reject the request.
 - **INV-13 — Login attempts limited:** IF a login fails 5 times in 15 minutes from one address, THEN the service shall reject logins from that address for 15 minutes.
-- **INV-10 — Runtime folder outside work folders:** IF the work-folder file lists a folder that contains, or is inside, the runtime folder, THEN the service shall refuse to start sessions in that folder.
 
 ## Shared nouns and seams
 
