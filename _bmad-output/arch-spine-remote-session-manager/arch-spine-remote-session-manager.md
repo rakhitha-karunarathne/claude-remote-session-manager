@@ -168,7 +168,7 @@ Dependencies point down only: nothing below the console knows about HTTP, and on
 - **Rule:** E03's install writes `<runtime>/agent/session-settings.json` as its last step, with `Read(<path>/**)` and `Edit(<path>/**)` deny rules for the runtime folder. On Windows, the path uses the `//c/...` form (lower-case drive letter, no colon). The repository's own `.claude/` never contains these rules. The service passes the file with `--settings` (AD-3) and refuses to start a folder server if the file is missing.
 - **Why:** test step 4. The CLI reads `--settings` once at start, and its help says to keep the file where sessions cannot write it, which AD-11 provides.
 
-### AD-11 — Folder servers run as a separate agent account
+### AD-11 — Folder servers run as a separate agent account [chosen by Rakhitha, 2026-12-31]
 - **Binds:** E01, E03
 - **Prevents:** a script run by a session reading or changing the runtime folder (INV-18), which the deny list alone does not stop.
 - **Rule:** The folder servers run under a dedicated OS account, `rcsm-agent`, that holds its own claude.ai login and has Modify rights on the work folders. The runtime folder grants access to the service account and Administrators only, so `rcsm-agent` cannot read or change it. The service itself runs under a different account. On Linux, the service starts each server with `runuser -u rcsm-agent --`, as cursor-agent-helper's `WORKER_OS_USER` does (its ADR-016). On Windows, the service starts each server as `rcsm-agent` with `CreateProcessWithLogonW`, using a password stored encrypted with DPAPI for the service account. The owner's own account is unchanged, so their development sessions keep full access (INV-9).
