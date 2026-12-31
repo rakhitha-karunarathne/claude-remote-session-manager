@@ -57,7 +57,7 @@ Rakhitha confirmed the Good bands of OKR-1 and OKR-2. The Passable and Excellent
 **In now**
 - A local work-folder list, which the service reads and the console only shows.
 - Start a session in a work folder. **Use a Git worktree** is a checkbox, selected by default. **Permission mode** is a choice on the same form, set at first to the folder's default. The form also takes a session name.
-- A session list with name, folder, worktree, state, start time and claude.ai link.
+- A session list, grouped by work folder, with name, worktree, state, start time and a link that opens the session on claude.ai.
 - Stop, start again and delete for each session.
 - The console login, password change and two-factor codes, ported from cursor-agent-helper.
 - Safe access to the console over the internet: HTTPS through a tunnel or reverse proxy, with two-factor codes required for any request that does not come from the machine itself.
@@ -195,6 +195,7 @@ flowchart TD
 - Delivers the console for the machine's owner: the ported login and two-factor codes, safe access over the internet (INV-11 to INV-13), a read-only folder list with **Start**, and the session list with links, **Stop**, **Start** and **Delete**.
 - Done when: UJ-2 and UJ-3 work from a phone browser on a mobile network, over HTTPS, with no terminal on the machine.
 - Moves OKR-1. Needs E01's start, stop and list calls.
+- Saved for this epic: "in the ui sessions should be grouped per work folder there should be a link to navigate to that session on claude.ai".
 - Saved for this epic: a session-name field on the Start form.
 - Saved for this epic: a permission-mode choice on the Start form, set at first to the folder's default.
 - Saved for this epic: "I want auth on this too so I can access this over web."
