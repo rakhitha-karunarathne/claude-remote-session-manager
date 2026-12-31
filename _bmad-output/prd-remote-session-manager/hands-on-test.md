@@ -97,27 +97,20 @@ Start step 1's command twice in two PowerShell windows, with names `rcsm-a` and 
 
 Archive the test sessions on claude.ai, then delete `C:\rcsm-test`.
 
-## 6. One server per worktree (follow-up)
+## 6. Restart with two sessions (follow-up)
 
-This step checks the design where the service makes a Git worktree for each session and runs one `--spawn session` server in it. Results from steps 1 to 5 are in [hands-on-results.md](hands-on-results.md). The agent instructions above apply here too. Every command runs with no terminal, in the background, with output sent to a file.
+The design is now one folder server per work folder, with claude.ai starting the sessions. This step checks that a restarted server brings back every session it served. Results from steps 1 to 5 are in [hands-on-results.md](hands-on-results.md). The agent instructions above apply here too: run each server in the background, with its output sent to a file.
 
-1. Make two worktrees under the trusted repository:
-
-   ```powershell
-   cd C:\rcsm-test\repo
-   git worktree add .claude\worktrees\rcsm-t1 -b rcsm/t1
-   git worktree add .claude\worktrees\rcsm-t2 -b rcsm/t2
-   ```
-
-2. Start a server in the main folder: `claude remote-control --spawn session --name rcsm-main`.
-3. While it runs, start `claude remote-control --spawn session --name rcsm-t1` in `.claude\worktrees\rcsm-t1`, and then the same with `rcsm-t2` in `.claude\worktrees\rcsm-t2`.
-   - **Record:** does each worktree server start, or is it refused as "already served"? Does each one print a **new** session URL, different from the main folder's session and from each other?
-   - **Record (owner):** do all three sessions show on claude.ai and answer a message?
-4. Stop the `rcsm-t1` server, then start it again with `claude remote-control --session-id <rcsm-t1's session ID>` in the same worktree.
-   - **Record:** does the same conversation come back?
-5. Stop the `rcsm-t1` server and run `claude remote-control --spawn session --name rcsm-t1b` in the same worktree.
-   - **Record:** is it a new session, or does it reconnect to `rcsm-t1` as in step 3 of the first run?
-6. Stop all servers. Run `git worktree list`, and **record** whether any worktree is marked `locked`.
-7. **Record:** does the session name on claude.ai match `--name`, for both a new session and a resumed one?
+1. In `C:\rcsm-test\repo`, start `claude remote-control --spawn worktree --remote-control-session-name-prefix home-pc-repo`.
+   - **Record:** the environment ID and the first "Connected" line.
+2. **Owner:** open `https://claude.ai/code?environment=<environment ID>` and start two new sessions. In each one, ask Claude to create a file with a different name and remember a different word.
+   - **Record:** the "Connected" lines in the log, the session names claude.ai shows, and `git worktree list`.
+   - **Record (owner):** can you rename a session on claude.ai, and can you pick a permission mode for one session there?
+3. Stop the server with `Stop-Process -Id <id>` (as a crash would), wait 1 minute, and start the same command again.
+   - **Record:** which sessions the new log lists as "Connected".
+   - **Record (owner):** do both sessions show online, and does each remember its word? Is each still in its own worktree, with its file?
+4. **Optional, owner only** (it also cuts off the agent): with the server running, set the network adapter offline for 12 minutes, then bring it back.
+   - **Record:** does the server exit, and after when? Start it again, and record whether both sessions come back.
+5. Stop the server. Run `git worktree list` and **record** which worktrees are left, and whether they are `locked`.
 
 Add the answers to `hands-on-results.md` under a new `## 6.` heading.
