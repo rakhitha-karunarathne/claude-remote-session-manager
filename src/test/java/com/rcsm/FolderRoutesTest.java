@@ -61,6 +61,41 @@ class FolderRoutesTest {
   }
 
   @Test
+  void consoleReachesTheKeeperOverItsSocket() throws Exception {
+    RuntimeLayout layout = new RuntimeLayout(temp.resolve("runtime"));
+    Files.createDirectories(layout.foldersDir());
+    Files.createDirectories(layout.sessionSettings().getParent());
+    Files.writeString(layout.sessionSettings(), "{}");
+    Path work = Files.createDirectories(temp.resolve("work"));
+    Files.writeString(layout.foldersDir().resolve("demo.json"),
+        "{\"path\":\"" + work.toString().replace("\\", "\\\\") + "\",\"enabled\":true}");
+    FolderOrchestratorTest.FakeProcesses processes = new FolderOrchestratorTest.FakeProcesses(layout);
+    ConfigLoader configs = new ConfigLoader(layout.foldersDir());
+    StateStore state = new StateStore(layout);
+    FolderOrchestrator orch = new FolderOrchestrator(layout, configs, state, processes);
+    orch.bootstrap();
+    Path socket = temp.resolve("k.sock");
+
+    try (AdminHttpServer server = AdminHttpServer.start("127.0.0.1", 0, temp.resolve("admin"),
+        KeeperSocket.client(socket))) {
+      String token = fullToken(server);
+      assertEquals(503, send(server, "GET", "/api/folders", token).statusCode()); // keeper not running yet
+      try (var keeper = KeeperSocket.serve(socket, new FolderRoutes(layout, configs, state, orch))) {
+        HttpResponse<String> list = send(server, "GET", "/api/folders", token);
+        assertEquals(200, list.statusCode());
+        assertEquals("running", Json.MAPPER.readTree(list.body()).path("folders").get(0).path("status").asText());
+        assertEquals(200, send(server, "POST", "/api/folders/demo/stop", token).statusCode());
+        assertTrue(processes.alive.isEmpty());
+        assertEquals(404, send(server, "POST", "/api/folders/nope/start", token).statusCode());
+        assertEquals(400, post(server, "/api/folders/demo/worktrees/x/delete", "{bad", token).statusCode());
+        assertEquals(404, send(server, "GET", "/api/folders/demo/elsewhere", token).statusCode());
+        assertEquals(200, send(server, "POST", "/api/folders/demo/start", token).statusCode());
+        assertEquals(1, processes.alive.size());
+      }
+    }
+  }
+
+  @Test
   void listsAndDeletesLeftoverWorktrees() throws Exception {
     Path repo = Files.createDirectories(temp.resolve("repo")).toRealPath();
     WorktreeServiceTest.git(repo, "init", "-q", "-b", "main");

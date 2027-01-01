@@ -35,34 +35,50 @@ final class FolderRoutes implements AdminApi.Routes {
     this.orchestrator = orchestrator;
   }
 
+  /** A reply to a folder request: an HTTP status and a JSON body. */
+  record Reply(int status, Object body) {}
+
+  /** Reads at most 4096 bytes of a request body; null when it is longer. */
+  static byte[] readBody(HttpExchange exchange) throws IOException {
+    byte[] raw = exchange.getRequestBody().readNBytes(4097);
+    return raw.length > 4096 ? null : raw;
+  }
+
   @Override
   public boolean handle(HttpExchange exchange, String path, String method) throws IOException {
+    Reply reply = route(method, path, readBody(exchange));
+    if (reply == null) {
+      return false;
+    }
+    write(exchange, reply);
+    return true;
+  }
+
+  /** The folder routes without HTTP, so the keeper can serve them over its socket too; null when no route matches. */
+  Reply route(String method, String path, byte[] raw) throws IOException {
     if ("/api/folders".equals(path) && "GET".equalsIgnoreCase(method)) {
-      write(exchange, 200, Map.of("folders", list()));
-      return true;
+      return new Reply(200, Map.of("folders", list()));
     }
     Matcher w = WORKTREES.matcher(path);
     Matcher d = DELETE.matcher(path);
     if (w.matches() && "GET".equalsIgnoreCase(method)) {
-      return worktreeCall(exchange, w.group(1), null, false);
+      return worktreeCall(w.group(1), null, false);
     }
     if (d.matches() && "POST".equalsIgnoreCase(method)) {
-      byte[] raw = exchange.getRequestBody().readNBytes(4097);
       JsonNode body;
       try {
-        body = raw.length > 4096 ? null : Json.MAPPER.readTree(raw);
+        body = raw == null || raw.length == 0 ? null : Json.MAPPER.readTree(raw);
       } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
         body = null;
       }
-      if (raw.length > 4096 || (raw.length > 0 && body == null)) {
-        write(exchange, 400, Map.of("error", "Invalid JSON body."));
-        return true;
+      if (raw == null || (raw.length > 0 && body == null)) {
+        return new Reply(400, Map.of("error", "Invalid JSON body."));
       }
-      return worktreeCall(exchange, d.group(1), d.group(2), body != null && body.path("anyway").asBoolean(false));
+      return worktreeCall(d.group(1), d.group(2), body != null && body.path("anyway").asBoolean(false));
     }
     Matcher m = ACTION.matcher(path);
     if (!m.matches() || !"POST".equalsIgnoreCase(method)) {
-      return false;
+      return null;
     }
     try {
       switch (m.group(2)) {
@@ -71,46 +87,38 @@ final class FolderRoutes implements AdminApi.Routes {
         default -> orchestrator.restart(m.group(1));
       }
     } catch (NoSuchElementException e) {
-      write(exchange, 404, Map.of("error", e.getMessage()));
-      return true;
+      return new Reply(404, Map.of("error", e.getMessage()));
     } catch (IllegalStateException e) {
-      write(exchange, 409, Map.of("error", e.getMessage()));
-      return true;
+      return new Reply(409, Map.of("error", e.getMessage()));
     } catch (IllegalArgumentException e) {
-      write(exchange, 400, Map.of("error", e.getMessage()));
-      return true;
+      return new Reply(400, Map.of("error", e.getMessage()));
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       throw new IOException(e);
     }
-    write(exchange, 200, Map.of("ok", true));
-    return true;
+    return new Reply(200, Map.of("ok", true));
   }
 
   /** Lists a folder's leftover worktrees, or deletes one when {@code worktree} is given (E02-REQ-09). */
-  private boolean worktreeCall(HttpExchange exchange, String folder, String worktree, boolean anyway)
-      throws IOException {
+  private Reply worktreeCall(String folder, String worktree, boolean anyway) throws IOException {
     Path workFolder;
     try {
       workFolder = Path.of(orchestrator.folder(folder).config().path());
     } catch (NoSuchElementException | IllegalArgumentException e) {
-      write(exchange, 404, Map.of("error", e.getMessage()));
-      return true;
+      return new Reply(404, Map.of("error", e.getMessage()));
     }
     try {
       if (worktree == null) {
-        write(exchange, 200, Map.of("worktrees", worktrees.list(folder, workFolder)));
-      } else {
-        // shortcut: the in-use check reads sessions.json without the orchestrator lock; a session reconnecting that instant is not seen, but git still refuses a dirty worktree unless anyway.
-        worktrees.delete(folder, workFolder, worktree, anyway);
-        write(exchange, 200, Map.of("ok", true));
+        return new Reply(200, Map.of("worktrees", worktrees.list(folder, workFolder)));
       }
+      // shortcut: the in-use check reads sessions.json without the orchestrator lock; a session reconnecting that instant is not seen, but git still refuses a dirty worktree unless anyway.
+      worktrees.delete(folder, workFolder, worktree, anyway);
+      return new Reply(200, Map.of("ok", true));
     } catch (WorktreeService.Refused e) {
-      write(exchange, 409, Map.of("error", e.getMessage(), "unsaved_work", e.unsavedWork));
+      return new Reply(409, Map.of("error", e.getMessage(), "unsaved_work", e.unsavedWork));
     } catch (IOException e) {
-      write(exchange, 500, Map.of("error", e.getMessage()));
+      return new Reply(500, Map.of("error", e.getMessage()));
     }
-    return true;
   }
 
   List<Map<String, Object>> list() throws IOException {
@@ -140,8 +148,9 @@ final class FolderRoutes implements AdminApi.Routes {
     return out;
   }
 
-  private static void write(HttpExchange exchange, int status, Object body) throws IOException {
-    byte[] bytes = Json.MAPPER.writeValueAsBytes(body);
+  static void write(HttpExchange exchange, Reply reply) throws IOException {
+    int status = reply.status();
+    byte[] bytes = reply.body() instanceof byte[] raw ? raw : Json.MAPPER.writeValueAsBytes(reply.body());
     exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
     exchange.getResponseHeaders().set("Cache-Control", "no-store");
     exchange.sendResponseHeaders(status, bytes.length);

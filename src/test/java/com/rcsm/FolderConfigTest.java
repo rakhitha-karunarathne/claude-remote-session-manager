@@ -33,12 +33,11 @@ class FolderConfigTest {
   void settingsDefaultWhenFileMissingAndFillBlanks() throws Exception {
     assertEquals(Settings.DEFAULTS, Settings.load(temp.resolve("missing.json")));
     Path file = temp.resolve("settings.json");
-    Files.writeString(file, "{\"session_name_prefix\":\"home-pc\",\"agent_account\":\" \"}");
+    Files.writeString(file, "{\"session_name_prefix\":\"home-pc\",\"agent_account\":\"old-key-is-ignored\"}");
     Settings s = Settings.load(file);
     assertEquals("home-pc", s.sessionNamePrefix());
     assertEquals("default", s.defaultPermissionMode());
     assertEquals(32, s.defaultCapacity());
-    assertNull(s.agentAccount());
   }
 
   @Test

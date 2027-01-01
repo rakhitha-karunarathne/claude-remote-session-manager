@@ -45,17 +45,14 @@ public class ProcessController {
     pb.redirectOutput(ProcessBuilder.Redirect.appendTo(serverLog.toFile()));
     prepareEnvironment(pb.environment());
 
-    if (settings.agentAccount() != null) {
-      LOG.info(() -> "Starting folder server " + name + " as OS user " + settings.agentAccount());
-    }
     Process process = pb.start();
     process.getOutputStream().close(); // empty standard input (AD-3)
     return new StartedProcess(process.pid(), String.join(" ", command), startInstant(process.pid()));
   }
 
-  /** The full command, with the agent-account prefix when one is set. */
+  /** The full command; the keeper already runs as the agent account (AD-11). */
   List<String> command(String name, FolderConfig folder, Settings settings) {
-    return OsSupport.wrapAsAgentAccount(buildCommand(name, folder, settings), settings.agentAccount());
+    return buildCommand(name, folder, settings);
   }
 
   /** When the process started, so a reused PID is not taken for our server; null if unknown. */
