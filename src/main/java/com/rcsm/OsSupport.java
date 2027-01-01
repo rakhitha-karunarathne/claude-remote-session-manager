@@ -67,6 +67,24 @@ final class OsSupport {
     }
   }
 
+  /**
+   * The git program for this service's own git calls. The JDK looks a program up on the service's
+   * PATH, which on Windows LocalSystem often lacks Git, so fall back to Git for Windows' usual place.
+   */
+  static String gitCommand() {
+    if (isWindows()) {
+      String path = System.getenv().getOrDefault("Path", System.getenv().getOrDefault("PATH", ""));
+      for (String dir : path.split(File.pathSeparator)) {
+        if (!dir.isBlank() && Files.isRegularFile(Path.of(dir.trim(), "git.exe"))) {
+          return "git";
+        }
+      }
+      Path fallback = Path.of("C:\\Program Files\\Git\\cmd\\git.exe");
+      return Files.isRegularFile(fallback) ? fallback.toString() : "git";
+    }
+    return "git";
+  }
+
   private static boolean gitAlreadyOnPath(String path) {
     if (path == null || path.isBlank()) {
       return false;
