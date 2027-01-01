@@ -10,7 +10,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /** Authenticated admin HTTP API routes under {@code /api/}. */
-final class AdminApi {
+public final class AdminApi {
   private final AdminAuthStore auth;
   private static final String CODES = " codes"; // a limiter key no address can equal
   private final LoginLimiter limiter = new LoginLimiter();

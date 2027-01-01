@@ -55,7 +55,15 @@
 
     <main class="panel wide" id="folders-view">
       <h1>Folders</h1>
-      <p class="lead">Work folders and their sessions will show here.</p>
+      <p class="lead">Work folders come from the folder files on this machine. Open a session link, or start a new one.</p>
+      <p class="err hidden" id="folders-err"></p>
+      <p class="lead hidden" id="folders-empty">No work folders yet. Add a file to <span class="mono">config/folders/</span> on the machine.</p>
+      <table class="folders hidden" id="folders-table">
+        <thead>
+          <tr><th>Folder</th><th>Server</th><th>Sessions</th><th></th></tr>
+        </thead>
+        <tbody id="folders-body"></tbody>
+      </table>
     </main>
 
     <main class="panel wide account" id="account-view" hidden>

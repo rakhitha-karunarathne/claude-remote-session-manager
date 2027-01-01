@@ -66,7 +66,7 @@ public final class FolderOrchestrator {
         LOG.info(() -> "Adopted running folder server " + runtime.name() + " pid=" + runtime.pid());
       } else {
         markOffline(runtime.name()); // its server did not survive the service's stop
-        if (!FolderRuntime.NOT_TRUSTED.equals(runtime.status())) {
+        if (!runtime.held()) {
           state.remove(runtime.name());
         }
       }
@@ -171,6 +171,49 @@ public final class FolderOrchestrator {
     }
   }
 
+  /** Console Stop: the server stays stopped until Start or its file changes (E02-REQ-08). */
+  public synchronized void stop(String name) throws IOException, InterruptedException {
+    ConfigLoader.LoadedConfig loaded = enabledFolder(name);
+    stopServer(name, "console stop");
+    state.save(new FolderRuntime(name, loaded.config().path(), 0, clock.instant(), FolderRuntime.STOPPED,
+        "stopped from the console", loaded.file().toAbsolutePath().toString(), null, null, modified(loaded.file())));
+  }
+
+  /** Console Start: clears a Stop, not-trusted or restart wait and starts the server if its file enables it. */
+  public synchronized void start(String name) throws IOException, InterruptedException {
+    ConfigLoader.LoadedConfig loaded = enabledFolder(name);
+    if (!running.containsKey(name)) {
+      pending.remove(name);
+      lastDelay.remove(name);
+      state.remove(name);
+    }
+    applyDesired(loaded);
+  }
+
+  public synchronized void restart(String name) throws IOException, InterruptedException {
+    ConfigLoader.LoadedConfig loaded = enabledFolder(name);
+    stopServer(name, "console restart");
+    state.remove(name);
+    applyDesired(loaded);
+  }
+
+  private ConfigLoader.LoadedConfig enabledFolder(String name) throws IOException {
+    ConfigLoader.LoadedConfig loaded = folder(name);
+    if (!loaded.config().enabled()) {
+      throw new IllegalStateException(name + " is disabled in its folder file; enable it on the machine");
+    }
+    return loaded;
+  }
+
+  /** The folder's file, or NoSuchElementException when the name has none (INV-2). */
+  ConfigLoader.LoadedConfig folder(String name) throws IOException {
+    Path file = layout.foldersDir().resolve(name + ".json");
+    if (!name.matches("[a-z0-9-]+") || !ConfigLoader.isFolderFile(file)) {
+      throw new java.util.NoSuchElementException("no work folder named " + name);
+    }
+    return configs.load(file);
+  }
+
   /** Stops every server this service started (INV-7). */
   public synchronized void stopAll() throws IOException, InterruptedException {
     stopping = true;
@@ -181,7 +224,7 @@ public final class FolderOrchestrator {
       if (leftover.pid() > 0 && processes.isAlive(leftover.pid())) {
         processes.stop(leftover.pid());
       }
-      if (!FolderRuntime.NOT_TRUSTED.equals(leftover.status())) { // kept until the file changes (AD-9)
+      if (!leftover.held()) {
         state.remove(leftover.name());
       }
     }
@@ -195,9 +238,9 @@ public final class FolderOrchestrator {
       state.remove(name);
       return;
     }
-    // A not-trusted folder waits for its file to change (AD-9).
+    // A not-trusted or stopped folder waits for its file to change or for Start (AD-9).
     var last = state.load(name);
-    if (last.isPresent() && FolderRuntime.NOT_TRUSTED.equals(last.get().status())
+    if (last.isPresent() && last.get().held()
         && Objects.equals(last.get().configModified(), modified(loaded.file()))) {
       return;
     }

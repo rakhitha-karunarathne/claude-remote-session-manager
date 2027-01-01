@@ -22,6 +22,12 @@ public record FolderRuntime(
   public static final String FAILED = "failed";
   public static final String RESTARTING = "restarting";
   public static final String NOT_TRUSTED = "not_trusted";
+  public static final String STOPPED = "stopped";
+
+  /** Kept until the folder file changes or the owner chooses Start (AD-9, E02-REQ-08). */
+  boolean held() {
+    return NOT_TRUSTED.equals(status) || STOPPED.equals(status);
+  }
 
   static FolderRuntime running(
       String name, String path, String configFile, ProcessController.StartedProcess started, Instant now
