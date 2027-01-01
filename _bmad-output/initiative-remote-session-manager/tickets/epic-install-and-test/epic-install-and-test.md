@@ -44,4 +44,5 @@ INV-8, INV-9 and INV-18, as written in the PRD.
 ## Notes
 
 - Note (2027-01-01, from story 1.4): the service runs git in work folders owned by `rcsm-agent`; set Git `safe.directory` for the service account, or Git refuses them as "dubious ownership".
+- Note (2027-01-01, from story 2.1): the console treats a loopback request without `Cf-Connecting-IP` as on the machine, so no other loopback proxy (ssh -R, ngrok, tailscale serve, VS Code port forwarding) may forward to port 7400; the install guide must say so.
 - Open question: OQ-A, whether an NSSM service can start `claude remote-control` as `rcsm-agent` with its own claude.ai login. E03's first story is a spike on Rakhitha's machine (hitl).

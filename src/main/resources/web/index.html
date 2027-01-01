@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Remote Session Manager</title>
+  <link rel="stylesheet" href="/app.css" />
+</head>
+<body>
+  <main class="panel" id="login-panel">
+    <h1>Remote Session Manager</h1>
+    <p class="lead">Sign in to manage workers.</p>
+    <label for="user">Username</label>
+    <input id="user" type="text" autocomplete="username" value="admin" />
+    <label for="pass">Password</label>
+    <input id="pass" type="password" autocomplete="current-password" />
+    <div class="row"><button type="button" class="primary" id="login-btn">Continue</button></div>
+    <p class="err hidden" id="login-err"></p>
+  </main>
+
+  <main class="panel hidden" id="totp-panel">
+    <h1>Authenticator code</h1>
+    <p class="lead">Enter a code from any enrolled authenticator.</p>
+    <label for="totp-code">Code</label>
+    <input id="totp-code" type="text" inputmode="numeric" maxlength="6" placeholder="000000" />
+    <div class="row">
+      <button type="button" class="primary" id="totp-btn">Verify</button>
+      <button type="button" id="totp-back">Back</button>
+    </div>
+    <p class="err hidden" id="totp-err"></p>
+  </main>
+
+  <main class="panel hidden" id="pw-panel">
+    <h1>Choose a new password</h1>
+    <p class="lead">You must update the default password before continuing.</p>
+    <label for="pw-new">New password</label>
+    <input id="pw-new" type="password" autocomplete="new-password" />
+    <label for="pw-confirm">Confirm password</label>
+    <input id="pw-confirm" type="password" autocomplete="new-password" />
+    <div class="row"><button type="button" class="primary" id="pw-btn">Update password</button></div>
+    <p class="err hidden" id="pw-err"></p>
+    <p class="gate-note"><a href="#" id="pw-signout">Sign out</a></p>
+  </main>
+
+  <div class="hidden" id="shell">
+    <header class="shell">
+      <div class="brand">Remote Session Manager</div>
+      <nav>
+        <a href="#" id="nav-folders" class="active">Folders</a>
+        <a href="#" id="nav-account">Account</a>
+      </nav>
+      <span class="spacer"></span>
+      <button type="button" id="logout-btn">Logout</button>
+    </header>
+
+    <main class="panel wide" id="folders-view">
+      <h1>Folders</h1>
+      <p class="lead">Work folders and their sessions will show here.</p>
+    </main>
+
+    <main class="panel wide account" id="account-view" hidden>
+      <h1>Account</h1>
+
+      <h2>Password</h2>
+      <p class="lead">Change your password anytime.</p>
+      <label for="acct-current">Current password</label>
+      <input id="acct-current" type="password" autocomplete="current-password" />
+      <label for="acct-new">New password</label>
+      <input id="acct-new" type="password" autocomplete="new-password" />
+      <label for="acct-confirm">Confirm</label>
+      <input id="acct-confirm" type="password" autocomplete="new-password" />
+      <div class="row"><button type="button" class="primary" id="acct-pw-btn">Change password</button></div>
+      <p class="err hidden" id="acct-pw-err"></p>
+      <p class="ok hidden" id="acct-pw-ok"></p>
+
+      <h2>Authenticator devices</h2>
+      <p class="lead">Sign-in accepts a code from <strong>any</strong> enrolled device. Each device has its own secret.</p>
+      <p class="err hidden" id="acct-dev-err"></p>
+      <p class="ok hidden" id="acct-dev-ok"></p>
+      <p class="banner hidden" id="acct-dev-banner"></p>
+      <div class="toolbar">
+        <button type="button" class="primary" id="acct-add-btn">Add device</button>
+      </div>
+      <table class="devices" id="acct-devices">
+        <thead>
+          <tr><th>Name</th><th>Added</th><th></th></tr>
+        </thead>
+        <tbody id="acct-devices-body"></tbody>
+      </table>
+      <p class="lead hint">You can’t remove the last device until another is added. Remove asks for password + a current code.</p>
+
+      <div class="hidden" id="acct-add-panel">
+        <h2>Add authenticator device</h2>
+        <p class="lead">Confirm with your password and a code from an existing device, then scan the new secret.</p>
+        <label for="add-label">Device name</label>
+        <input id="add-label" type="text" value="Backup" />
+        <label for="add-password">Current password</label>
+        <input id="add-password" type="password" autocomplete="current-password" />
+        <label for="add-existing-code">Code from an existing device</label>
+        <input id="add-existing-code" type="text" inputmode="numeric" maxlength="6" />
+        <div class="row">
+          <button type="button" id="add-start-btn">Show secret</button>
+          <button type="button" id="add-cancel-btn">Cancel</button>
+        </div>
+        <p class="lead hidden" id="add-uri-label">otpauth URL:</p>
+        <div class="secret hidden" id="add-uri"></div>
+        <p class="lead hidden" id="add-secret-label">Or enter this key manually:</p>
+        <div class="secret hidden" id="add-secret"></div>
+        <label for="add-confirm-code" class="hidden" id="add-confirm-label">Confirm code from new device</label>
+        <input id="add-confirm-code" class="hidden" type="text" inputmode="numeric" maxlength="6" />
+        <div class="row hidden" id="add-confirm-row">
+          <button type="button" class="primary" id="add-confirm-btn">Enable authenticator</button>
+        </div>
+        <p class="err hidden" id="add-err"></p>
+      </div>
+
+      <div class="modal-backdrop hidden" id="remove-modal">
+        <div class="modal" role="dialog" aria-labelledby="remove-title">
+          <h2 id="remove-title">Remove device?</h2>
+          <p class="lead" id="remove-lead">Codes from that app will stop working.</p>
+          <label for="remove-password">Current password</label>
+          <input id="remove-password" type="password" autocomplete="current-password" />
+          <label for="remove-code">Authenticator code</label>
+          <input id="remove-code" type="text" inputmode="numeric" maxlength="6" />
+          <div class="row">
+            <button type="button" class="danger" id="remove-confirm-btn">Remove</button>
+            <button type="button" id="remove-cancel-btn">Cancel</button>
+          </div>
+          <p class="err hidden" id="remove-err"></p>
+        </div>
+      </div>
+    </main>
+  </div>
+  <div class="toast hidden" id="toast"></div>
+  <script src="/app.js"></script>
+</body>
+</html>

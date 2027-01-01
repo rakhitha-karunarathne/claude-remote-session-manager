@@ -1,5 +1,7 @@
 package com.rcsm;
 
+import com.rcsm.admin.AdminHttpServer;
+
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.nio.charset.Charset;
@@ -34,7 +36,9 @@ public final class App {
     Runtime.getRuntime().addShutdownHook(new Thread(() -> stopOnce(orchestrator, stopped, "shutdown hook")));
 
     orchestrator.bootstrap();
-    try (ConfigWatcher watcher = new ConfigWatcher(layout.foldersDir(), orchestrator, processes.logRotator())) {
+    try (AdminHttpServer console = parsed.consolePort() < 0 ? null
+            : AdminHttpServer.start(parsed.consoleBind(), parsed.consolePort(), layout.root().resolve("admin"), null);
+        ConfigWatcher watcher = new ConfigWatcher(layout.foldersDir(), orchestrator, processes.logRotator())) {
       if (parsed.interactive()) {
         runInteractive(watcher, orchestrator, stopped, parsed.healthCheckSeconds());
       } else {
@@ -109,6 +113,9 @@ public final class App {
           --runtime-dir <dir>      Runtime folder (config/, agent/, state/ inside; required)
           --claude-command <cmd>   Claude Code CLI (default: claude)
           --health-check-seconds   Log maintenance interval (default: 10)
+          --console-bind <host>    Console address (default: 127.0.0.1)
+          --console-port <port>    Console port (default: 7400)
+          --no-console             Do not serve the web console
           --interactive            Read stdin; type 'exit' to stop all folder servers and quit
           --help                   Show this help
 
@@ -124,17 +131,23 @@ public final class App {
         """);
   }
 
-  record Args(Path runtimeDir, String claudeCommand, long healthCheckSeconds, boolean interactive, boolean help) {
+  record Args(Path runtimeDir, String claudeCommand, long healthCheckSeconds, boolean interactive, boolean help,
+      String consoleBind, int consolePort) {
     static Args parse(String[] args) {
       Path runtimeDir = null;
       String claudeCommand = "claude";
       long healthCheckSeconds = 10;
       boolean interactive = false;
       boolean help = false;
+      String consoleBind = "127.0.0.1";
+      int consolePort = 7400;
       for (int i = 0; i < args.length; i++) {
         switch (args[i]) {
           case "--help", "-h" -> help = true;
           case "--interactive" -> interactive = true;
+          case "--console-bind" -> consoleBind = requireValue(args, ++i, "--console-bind");
+          case "--console-port" -> consolePort = Integer.parseInt(requireValue(args, ++i, "--console-port"));
+          case "--no-console" -> consolePort = -1;
           case "--runtime-dir" -> runtimeDir = Path.of(requireValue(args, ++i, "--runtime-dir"));
           case "--claude-command" -> claudeCommand = requireValue(args, ++i, "--claude-command");
           case "--health-check-seconds" ->
@@ -145,7 +158,7 @@ public final class App {
       if (!help && runtimeDir == null) {
         throw new IllegalArgumentException("--runtime-dir is required");
       }
-      return new Args(runtimeDir, claudeCommand, healthCheckSeconds, interactive, help);
+      return new Args(runtimeDir, claudeCommand, healthCheckSeconds, interactive, help, consoleBind, consolePort);
     }
 
     private static String requireValue(String[] args, int index, String flag) {
