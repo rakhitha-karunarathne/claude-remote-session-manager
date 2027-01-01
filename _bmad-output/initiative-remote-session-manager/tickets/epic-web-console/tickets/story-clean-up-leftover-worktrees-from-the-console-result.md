@@ -1,7 +1,7 @@
 ---
 title: "Clean up leftover worktrees from the console"
 ticket: 3
-status: built
+status: done
 baseline_revision: "bccba7049d6bf8b263c7f89081b870e9707ccd9f"
 ---
 
