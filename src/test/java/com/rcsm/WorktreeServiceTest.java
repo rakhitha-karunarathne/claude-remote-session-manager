@@ -129,7 +129,7 @@ class WorktreeServiceTest {
     return service.list("repo", repo).stream().filter(w -> w.name().equals(name)).findFirst().orElseThrow();
   }
 
-  private static String git(Path dir, String... args) throws Exception {
+  static String git(Path dir, String... args) throws Exception {
     java.util.List<String> cmd = new java.util.ArrayList<>(java.util.List.of("git", "-C", dir.toString()));
     cmd.addAll(java.util.List.of(args));
     Process p = new ProcessBuilder(cmd).redirectErrorStream(true).start();

@@ -60,6 +60,52 @@ class FolderRoutesTest {
     }
   }
 
+  @Test
+  void listsAndDeletesLeftoverWorktrees() throws Exception {
+    Path repo = Files.createDirectories(temp.resolve("repo")).toRealPath();
+    WorktreeServiceTest.git(repo, "init", "-q", "-b", "main");
+    WorktreeServiceTest.git(repo, "config", "user.email", "t@example.com");
+    WorktreeServiceTest.git(repo, "config", "user.name", "t");
+    Files.writeString(repo.resolve("a.txt"), "a");
+    WorktreeServiceTest.git(repo, "add", "a.txt");
+    WorktreeServiceTest.git(repo, "commit", "-q", "-m", "init");
+    for (String id : new String[] {"clean", "dirty"}) {
+      WorktreeServiceTest.git(repo, "worktree", "add", "-q", "-b", "worktree-bridge-cse_" + id,
+          ".claude/worktrees/bridge-cse_" + id);
+    }
+    Files.writeString(repo.resolve(".claude/worktrees/bridge-cse_dirty/new.txt"), "x");
+    RuntimeLayout layout = new RuntimeLayout(temp.resolve("runtime"));
+    Files.createDirectories(layout.foldersDir());
+    Files.writeString(layout.foldersDir().resolve("repo.json"),
+        "{\"path\":\"" + repo.toString().replace("\\", "\\\\") + "\",\"enabled\":false}");
+    ConfigLoader configs = new ConfigLoader(layout.foldersDir());
+    StateStore state = new StateStore(layout);
+    FolderOrchestrator orch = new FolderOrchestrator(layout, configs, state,
+        new FolderOrchestratorTest.FakeProcesses(layout));
+
+    try (AdminHttpServer server = AdminHttpServer.start("127.0.0.1", 0, temp.resolve("admin"),
+        new FolderRoutes(layout, configs, state, orch))) {
+      String token = fullToken(server);
+      JsonNode list = Json.MAPPER.readTree(send(server, "GET", "/api/folders/repo/worktrees", token).body())
+          .path("worktrees");
+      assertEquals(2, list.size());
+      assertEquals(404, send(server, "GET", "/api/folders/nope/worktrees", token).statusCode());
+
+      String base = "/api/folders/repo/worktrees/";
+      HttpResponse<String> refused = post(server, base + "bridge-cse_dirty/delete", "{\"anyway\":false}", token);
+      assertEquals(409, refused.statusCode());
+      assertTrue(Json.MAPPER.readTree(refused.body()).path("unsaved_work").asBoolean());
+      assertEquals(400, post(server, base + "bridge-cse_dirty/delete", "{not json", token).statusCode());
+      assertTrue(Files.exists(repo.resolve(".claude/worktrees/bridge-cse_dirty/new.txt")));
+      assertEquals(200, post(server, base + "bridge-cse_dirty/delete", "{\"anyway\":true}", token).statusCode());
+      assertEquals(200, post(server, base + "bridge-cse_clean/delete", "{}", token).statusCode());
+      assertEquals(409, post(server, base + "bridge-cse_clean/delete", "{}", token).statusCode()); // gone
+      assertEquals(0, Json.MAPPER.readTree(send(server, "GET", "/api/folders/repo/worktrees", token).body())
+          .path("worktrees").size());
+      assertEquals("a", Files.readString(repo.resolve("a.txt")));
+    }
+  }
+
   private String fullToken(AdminHttpServer server) throws Exception {
     String first = Json.MAPPER.readTree(post(server, "/api/auth/login",
         "{\"username\":\"admin\",\"password\":\"admin\"}", null).body()).path("token").asText();
