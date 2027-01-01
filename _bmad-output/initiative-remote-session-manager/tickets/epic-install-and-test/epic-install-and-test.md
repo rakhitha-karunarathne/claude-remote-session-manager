@@ -43,4 +43,5 @@ INV-8, INV-9 and INV-18, as written in the PRD.
 
 ## Notes
 
+- Note (2027-01-01, from story 1.4): the service runs git in work folders owned by `rcsm-agent`; set Git `safe.directory` for the service account, or Git refuses them as "dubious ownership".
 - Open question: OQ-A, whether an NSSM service can start `claude remote-control` as `rcsm-agent` with its own claude.ai login. E03's first story is a spike on Rakhitha's machine (hitl).

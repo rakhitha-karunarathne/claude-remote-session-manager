@@ -1,7 +1,7 @@
 ---
 title: "The service records each folder's sessions"
 ticket: 3
-status: built
+status: done
 interactive: false
 review: "medium"
 baseline_revision: "ba1606aa17a1cdf9bbb8e222549aa8e093d89f20"
