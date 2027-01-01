@@ -1,7 +1,7 @@
 ---
 title: "See folders and sessions, and start or stop their servers"
 ticket: 2
-status: built
+status: done
 baseline_revision: "b264e643265018b9f80c3b7734c06a6157c26b91"
 ---
 

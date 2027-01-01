@@ -11,6 +11,7 @@
   let removeTargetId = null;
   let maxDevices = 10;
   let foldersTimer = null;
+  const worktrees = new Map(); // folder name -> last listing, shown while open
 
   function token() { return sessionStorage.getItem(TOKEN_KEY); }
   function setToken(v) { v ? sessionStorage.setItem(TOKEN_KEY, v) : sessionStorage.removeItem(TOKEN_KEY); }
@@ -48,6 +49,7 @@
   function logout(message) {
     clearInterval(foldersTimer);
     foldersTimer = null;
+    worktrees.clear(); // an armed "Delete anyway" must not survive a sign-out
     setToken(null);
     setMid(null);
     show("login");
@@ -110,7 +112,8 @@
     const folders = body.folders || [];
     document.getElementById("folders-empty").classList.toggle("hidden", folders.length > 0);
     document.getElementById("folders-table").classList.toggle("hidden", folders.length === 0);
-    document.getElementById("folders-body").replaceChildren(...folders.map(folderRow));
+    document.getElementById("folders-body").replaceChildren(...folders.flatMap((f) =>
+      worktrees.has(f.name) ? [folderRow(f), worktreeRow(f.name)] : [folderRow(f)]));
   }
 
   function folderRow(f) {
@@ -138,8 +141,58 @@
       actions.append(action(f.name, running ? "restart" : "start", running ? "Restart" : "Start"));
       if (f.status !== "stopped") actions.append(action(f.name, "stop", "Stop"));
     }
+    const wt = el("button", worktrees.has(f.name) ? "Hide worktrees" : "Worktrees");
+    wt.type = "button";
+    wt.addEventListener("click", async () => {
+      if (worktrees.has(f.name)) worktrees.delete(f.name);
+      else await loadWorktrees(f.name);
+      await loadFolders();
+    });
+    actions.append(wt);
     tr.append(name, server, sessions, actions);
     return tr;
+  }
+
+  async function loadWorktrees(name, message) {
+    const { res, body } = await api("/api/folders/" + encodeURIComponent(name) + "/worktrees");
+    worktrees.set(name, res.ok ? { list: body.worktrees || [], message }
+      : { list: [], message: body.error || "Could not list worktrees." });
+  }
+
+  function worktreeRow(name) {
+    const { list, message, pending } = worktrees.get(name);
+    const td = el("td");
+    td.colSpan = 4;
+    if (message) td.append(el("p", message, "err"));
+    if (!list.length) td.append(el("p", "No leftover worktrees.", "hint"));
+    for (const w of list) {
+      const line = el("div", null, "worktree");
+      const flags = [w.in_use ? "in use" : null, w.unsaved_work ? "unsaved work" : null, w.locked ? "locked" : null]
+        .filter(Boolean).join(" · ");
+      line.append(el("span", w.name, "mono"), el("span", " " + (w.branch || "detached") + (flags ? " · " + flags : ""), "hint"));
+      if (!w.in_use) {
+        const anyway = pending === w.name;
+        const b = el("button", anyway ? "Delete anyway" : "Delete", anyway ? "danger" : null);
+        b.type = "button";
+        b.addEventListener("click", () => { b.disabled = true; deleteWorktree(name, w.name, anyway); });
+        line.append(b);
+      }
+      td.append(line);
+    }
+    const tr = el("tr", null, "worktrees");
+    tr.append(td);
+    return tr;
+  }
+
+  async function deleteWorktree(folder, worktree, anyway) {
+    const { res, body } = await api("/api/folders/" + encodeURIComponent(folder) + "/worktrees/"
+      + encodeURIComponent(worktree) + "/delete", { method: "POST", body: JSON.stringify({ anyway }) });
+    if (res.status === 401) { logout("Session expired. Sign in again."); return; }
+    await loadWorktrees(folder, res.ok ? null : body.error);
+    // A refusal for unsaved work turns the button into "Delete anyway"; nothing was changed yet.
+    if (res.status === 409 && !anyway && body.unsaved_work) worktrees.get(folder).pending = worktree;
+    if (res.ok) toast("Deleted " + worktree);
+    await loadFolders();
   }
 
   function action(name, verb, label) {

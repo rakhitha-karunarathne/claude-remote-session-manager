@@ -31,8 +31,16 @@ public final class WorktreeService {
 
   /** Thrown when a delete is refused; nothing was changed. */
   public static final class Refused extends Exception {
+    /** True when only unsaved work stopped the delete, so "delete anyway" would go ahead. */
+    public final boolean unsavedWork;
+
     Refused(String message) {
+      this(message, false);
+    }
+
+    Refused(String message, boolean unsavedWork) {
       super(message);
+      this.unsavedWork = unsavedWork;
     }
   }
 
@@ -84,7 +92,7 @@ public final class WorktreeService {
       throw new Refused("worktree is in use by an online session: " + name);
     }
     if (w.unsavedWork() && !anyway) {
-      throw new Refused("worktree has unsaved work; choose delete anyway to drop it: " + name);
+      throw new Refused("worktree has unsaved work; choose delete anyway to drop it: " + name, true);
     }
     git(workFolder, "worktree", "unlock", w.path()); // fails harmlessly when not locked
     Git removed = anyway

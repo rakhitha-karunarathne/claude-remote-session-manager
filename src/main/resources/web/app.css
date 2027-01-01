@@ -134,3 +134,6 @@ table.folders td { vertical-align: top; }
 table.folders .sessions { list-style: none; margin: 0.35rem 0 0; padding: 0; font-size: 12px; }
 table.folders .sessions li { margin: 0.15rem 0; }
 .badge.warn { color: #633c01; border-color: #f2cc60; background: #fff8c5; }
+table.folders tr.worktrees td { background: #f6f8fa; }
+table.folders .worktree { display: flex; gap: 0.5rem; align-items: center; margin: 0.25rem 0; }
+table.folders .worktree button { font-size: 12px; padding: 0.2rem 0.5rem; }
