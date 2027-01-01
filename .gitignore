@@ -1,2 +1,8 @@
 __pycache__/
 graphify-out/
+
+# Build
+target/
+
+# Runtime folder: published jar, config, state and logs are machine-local
+/runtime/
