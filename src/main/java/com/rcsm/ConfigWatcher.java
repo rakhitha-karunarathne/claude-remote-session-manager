@@ -48,6 +48,7 @@ public final class ConfigWatcher implements AutoCloseable {
 
   public void run(long healthCheckSeconds) throws IOException, InterruptedException {
     long nextHealthCheck = System.currentTimeMillis() + TimeUnit.SECONDS.toMillis(healthCheckSeconds);
+    long nextTick = 0;
     while (!Thread.currentThread().isInterrupted()) {
       WatchKey key = watchService.poll(100, TimeUnit.MILLISECONDS);
       if (key != null) {
@@ -82,8 +83,11 @@ public final class ConfigWatcher implements AutoCloseable {
       flushReady();
 
       long now = System.currentTimeMillis();
+      if (now >= nextTick) {
+        orchestrator.tick(); // exits and due restarts, once a second
+        nextTick = now + 1_000;
+      }
       if (now >= nextHealthCheck) {
-        orchestrator.reapDead();
         logRotator.maintain();
         nextHealthCheck = now + TimeUnit.SECONDS.toMillis(healthCheckSeconds);
       }

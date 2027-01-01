@@ -15,19 +15,27 @@ public record FolderRuntime(
     String reason,
     @JsonProperty("config_file") String configFile,
     @JsonProperty("command_line") String commandLine,
-    @JsonProperty("process_start") Instant processStart
+    @JsonProperty("process_start") Instant processStart,
+    @JsonProperty("config_modified") Instant configModified
 ) {
   public static final String RUNNING = "running";
   public static final String FAILED = "failed";
+  public static final String RESTARTING = "restarting";
+  public static final String NOT_TRUSTED = "not_trusted";
 
   static FolderRuntime running(
-      String name, String path, String configFile, ProcessController.StartedProcess started
+      String name, String path, String configFile, ProcessController.StartedProcess started, Instant now
   ) {
-    return new FolderRuntime(name, path, started.pid(), Instant.now(), RUNNING, null, configFile,
-        started.commandLine(), started.processStart());
+    return new FolderRuntime(name, path, started.pid(), now, RUNNING, null, configFile,
+        started.commandLine(), started.processStart(), null);
   }
 
   static FolderRuntime failed(String name, String path, String configFile, String reason) {
-    return new FolderRuntime(name, path, 0, Instant.now(), FAILED, reason, configFile, null, null);
+    return new FolderRuntime(name, path, 0, Instant.now(), FAILED, reason, configFile, null, null, null);
+  }
+
+  FolderRuntime stopped(String status, String reason, Instant configModified) {
+    return new FolderRuntime(name, path, 0, Instant.now(), status, reason, configFile, null, null,
+        configModified);
   }
 }

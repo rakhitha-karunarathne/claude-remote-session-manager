@@ -3,6 +3,9 @@ package com.rcsm;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
@@ -19,13 +22,30 @@ public final class FolderOrchestrator {
   private final ConfigLoader configs;
   private final StateStore state;
   private final ProcessController processes;
+  static final Duration FIRST_DELAY = Duration.ofSeconds(5);
+  static final Duration MAX_DELAY = Duration.ofMinutes(5);
+  static final Duration STABLE_RUN = Duration.ofMinutes(10);
+  static final String NOT_TRUSTED_TEXT = "Workspace not trusted";
+
+  private final Clock clock;
   private final Map<String, FolderRuntime> running = new ConcurrentHashMap<>();
+  /** server.log size when each server started, so only its own output is searched. */
+  private final Map<String, Long> logOffsets = new ConcurrentHashMap<>();
+  private final Map<String, Duration> lastDelay = new ConcurrentHashMap<>();
+  private final Map<String, PendingRestart> pending = new ConcurrentHashMap<>();
   /** Set by stopAll, so a late config event cannot start a server after shutdown (INV-7). */
   private boolean stopping;
 
   public FolderOrchestrator(
       RuntimeLayout layout, ConfigLoader configs, StateStore state, ProcessController processes
   ) {
+    this(layout, configs, state, processes, Clock.systemUTC());
+  }
+
+  FolderOrchestrator(
+      RuntimeLayout layout, ConfigLoader configs, StateStore state, ProcessController processes, Clock clock
+  ) {
+    this.clock = clock;
     this.layout = layout;
     this.configs = configs;
     this.state = state;
@@ -37,8 +57,9 @@ public final class FolderOrchestrator {
       if (FolderRuntime.RUNNING.equals(runtime.status()) && processes.isAlive(runtime.pid())
           && Objects.equals(processes.startInstant(runtime.pid()), runtime.processStart())) {
         running.put(runtime.name(), runtime);
+        logOffsets.put(runtime.name(), size(layout.serverLog(runtime.name())));
         LOG.info(() -> "Adopted running folder server " + runtime.name() + " pid=" + runtime.pid());
-      } else {
+      } else if (!FolderRuntime.NOT_TRUSTED.equals(runtime.status())) {
         state.remove(runtime.name());
       }
     }
@@ -49,10 +70,12 @@ public final class FolderOrchestrator {
     Map<String, ConfigLoader.LoadedConfig> desired = configs.loadAll();
     Set<String> known = new HashSet<>(desired.keySet());
     known.addAll(running.keySet());
+    known.addAll(state.loadAll().keySet()); // clears state of folders whose file is gone
     for (String name : known) {
       ConfigLoader.LoadedConfig loaded = desired.get(name);
       if (loaded == null) {
         stopServer(name, "config removed");
+        state.remove(name);
       } else {
         applyDesired(loaded);
       }
@@ -75,19 +98,62 @@ public final class FolderOrchestrator {
   }
 
   public synchronized void onConfigDeleted(Path file) throws IOException, InterruptedException {
-    stopServer(ConfigLoader.folderName(file), "config deleted");
+    String name = ConfigLoader.folderName(file);
+    stopServer(name, "config deleted");
+    state.remove(name);
   }
 
-  /** Notes servers that exited; S2 adds the restart with back-off. */
+  /** Runs every second: notes exited servers and starts the restarts that are due (AD-4). */
+  public synchronized void tick() throws IOException, InterruptedException {
+    reapDead();
+    Instant now = clock.instant();
+    for (PendingRestart restart : Set.copyOf(pending.values())) {
+      if (now.isBefore(restart.due())) {
+        continue;
+      }
+      pending.remove(restart.name());
+      if (!Files.exists(restart.configFile())) {
+        state.remove(restart.name());
+        continue;
+      }
+      try {
+        applyDesired(configs.load(restart.configFile()));
+      } catch (IOException | IllegalArgumentException e) {
+        LOG.warning(() -> "Not restarting " + restart.name() + ": " + e.getMessage());
+      }
+    }
+  }
+
+  /** A server that exited without a stop request is marked not trusted, or restarted with back-off. */
   public synchronized void reapDead() throws IOException {
     for (String name : Set.copyOf(running.keySet())) {
       FolderRuntime runtime = running.get(name);
-      if (runtime != null && !processes.isAlive(runtime.pid())) {
-        running.remove(name);
-        state.remove(name);
-        state.event(name, "server.exit", "pid=" + runtime.pid());
-        LOG.warning(() -> "Folder server " + name + " exited (pid " + runtime.pid() + ")");
+      if (runtime == null || processes.isAlive(runtime.pid())) {
+        continue;
       }
+      running.remove(name);
+      state.event(name, "server.exit", "pid=" + runtime.pid());
+      Path configFile = Path.of(runtime.configFile());
+      if (outputSinceStart(name).contains(NOT_TRUSTED_TEXT)) {
+        state.save(runtime.stopped(FolderRuntime.NOT_TRUSTED,
+            "run `claude` once in " + runtime.path() + " as the agent account to trust it",
+            modified(configFile)));
+        state.event(name, "folder.not_trusted", "");
+        LOG.warning(() -> "Folder " + name + " is not trusted by Claude Code; not restarting");
+        continue;
+      }
+      Duration ran = Duration.between(runtime.startedAt(), clock.instant());
+      Duration previous = lastDelay.get(name);
+      Duration delay = previous == null || ran.compareTo(STABLE_RUN) >= 0
+          ? FIRST_DELAY
+          : min(previous.multipliedBy(2), MAX_DELAY);
+      lastDelay.put(name, delay);
+      Instant due = clock.instant().plus(delay);
+      pending.put(name, new PendingRestart(name, configFile, due));
+      state.save(runtime.stopped(FolderRuntime.RESTARTING, "exited; restart at " + due, null));
+      state.event(name, "server.restart_scheduled", "delay=" + delay.toSeconds() + "s");
+      LOG.warning(() -> "Folder server " + name + " exited (pid " + runtime.pid() + "); restart in "
+          + delay.toSeconds() + " s");
     }
   }
 
@@ -101,7 +167,9 @@ public final class FolderOrchestrator {
       if (leftover.pid() > 0 && processes.isAlive(leftover.pid())) {
         processes.stop(leftover.pid());
       }
-      state.remove(leftover.name());
+      if (!FolderRuntime.NOT_TRUSTED.equals(leftover.status())) { // kept until the file changes (AD-9)
+        state.remove(leftover.name());
+      }
     }
   }
 
@@ -111,6 +179,12 @@ public final class FolderOrchestrator {
     if (!config.enabled()) {
       stopServer(name, "disabled");
       state.remove(name);
+      return;
+    }
+    // A not-trusted folder waits for its file to change (AD-9).
+    var last = state.load(name);
+    if (last.isPresent() && FolderRuntime.NOT_TRUSTED.equals(last.get().status())
+        && Objects.equals(last.get().configModified(), modified(loaded.file()))) {
       return;
     }
 
@@ -157,7 +231,9 @@ public final class FolderOrchestrator {
       return;
     }
 
+    pending.remove(name);
     state.event(name, "folder.start", "");
+    long offset = size(layout.serverLog(name));
     ProcessController.StartedProcess started;
     try {
       started = processes.start(name, config, settings);
@@ -167,8 +243,9 @@ public final class FolderOrchestrator {
       LOG.log(Level.WARNING, "Folder server " + name + " failed to start", e);
       return;
     }
-    FolderRuntime runtime = FolderRuntime.running(name, config.path(), configFile, started);
+    FolderRuntime runtime = FolderRuntime.running(name, config.path(), configFile, started, clock.instant());
     running.put(name, runtime);
+    logOffsets.put(name, offset);
     state.save(runtime);
     LOG.info(() -> "Started folder server " + name + " pid=" + started.pid() + " dir=" + config.path());
   }
@@ -191,6 +268,8 @@ public final class FolderOrchestrator {
   }
 
   private void stopServer(String name, String reason) throws IOException, InterruptedException {
+    pending.remove(name);
+    lastDelay.remove(name);
     FolderRuntime current = running.remove(name);
     if (current == null) {
       return;
@@ -200,4 +279,29 @@ public final class FolderOrchestrator {
     state.event(name, "server.stop", reason);
     LOG.info(() -> "Stopped folder server " + name + " (" + reason + ")");
   }
+
+  private String outputSinceStart(String name) throws IOException {
+    Path log = layout.serverLog(name);
+    if (!Files.exists(log)) {
+      return "";
+    }
+    byte[] all = Files.readAllBytes(log);
+    long offset = logOffsets.getOrDefault(name, 0L);
+    int from = offset > all.length ? 0 : (int) offset; // a shorter log was rotated: read it all
+    return new String(all, from, all.length - from, java.nio.charset.StandardCharsets.UTF_8);
+  }
+
+  private static long size(Path file) throws IOException {
+    return Files.exists(file) ? Files.size(file) : 0;
+  }
+
+  private static Instant modified(Path file) throws IOException {
+    return Files.exists(file) ? Files.getLastModifiedTime(file).toInstant() : null;
+  }
+
+  private static Duration min(Duration a, Duration b) {
+    return a.compareTo(b) <= 0 ? a : b;
+  }
+
+  private record PendingRestart(String name, Path configFile, Instant due) {}
 }

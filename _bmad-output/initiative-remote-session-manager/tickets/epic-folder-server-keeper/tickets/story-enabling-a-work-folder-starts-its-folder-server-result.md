@@ -1,7 +1,7 @@
 ---
 title: "Enabling a work folder starts its folder server"
 ticket: 1
-status: built
+status: done
 interactive: false
 review: "medium"
 baseline_revision: "a4dcac503b92712446b1503cb34a0c3fcb4e0c17"
