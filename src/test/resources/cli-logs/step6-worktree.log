@@ -1,0 +1,10 @@
+[2026-12-31T11:51:41.010Z] Serving C:\rcsm-test\repo · Spawn mode: worktree · Max concurrent sessions: 32 · Environment ID: env_01EQTq4tWbSjQnHQDNCmjoK6
+[2026-12-31T11:51:42.945Z] Connected · https://claude.ai/code/session_01WvPCLKGsE8knePv8FrDc5Q?from=cli
+[2026-12-31T11:53:41.975Z] Connected · https://claude.ai/code/session_01WvPCLGQrqvpBExvetcrdup?from=cli
+[2026-12-31T11:54:44.214Z] Connected · https://claude.ai/code/session_01WvPCLJ5Xos7oDyG51GphYn?from=cli
+[2026-12-31T11:54:57.407Z] Connected · https://claude.ai/code/session_01WvPCLJuJvgrzimxTWsQeLS?from=cli
+[2026-12-31T11:55:07.460Z] Session disconnected · session_01WvPCLKGsE8knePv8FrDc5Q
+[2026-12-31T11:55:07.464Z] Session completed (3m 25s) cse_01WvPCLKGsE8knePv8FrDc5Q
+[2026-12-31T11:55:15.400Z] Session disconnected · session_01WvPCLGQrqvpBExvetcrdup
+[2026-12-31T11:55:15.402Z] Session completed (1m 33s) cse_01WvPCLGQrqvpBExvetcrdup
+[2026-12-31T11:55:17.573Z] removed worktree C:\rcsm-test\repo\.claude\worktrees\bridge-cse_01WvPCLGQrqvpBExvetcrdup

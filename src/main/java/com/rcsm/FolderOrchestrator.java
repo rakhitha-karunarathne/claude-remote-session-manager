@@ -7,6 +7,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -25,12 +26,14 @@ public final class FolderOrchestrator {
   static final Duration FIRST_DELAY = Duration.ofSeconds(5);
   static final Duration MAX_DELAY = Duration.ofMinutes(5);
   static final Duration STABLE_RUN = Duration.ofMinutes(10);
-  static final String NOT_TRUSTED_TEXT = "Workspace not trusted";
 
   private final Clock clock;
   private final Map<String, FolderRuntime> running = new ConcurrentHashMap<>();
-  /** server.log size when each server started, so only its own output is searched. */
-  private final Map<String, Long> logOffsets = new ConcurrentHashMap<>();
+  private final ServerLogReader logReader = new ServerLogReader();
+  /** Folders whose server has printed a Connected line since it started (OKR-1 telemetry). */
+  private final Set<String> connectedSinceStart = ConcurrentHashMap.newKeySet();
+  /** Folders whose server has printed the trust error since it started. */
+  private final Set<String> notTrustedSinceStart = ConcurrentHashMap.newKeySet();
   private final Map<String, Duration> lastDelay = new ConcurrentHashMap<>();
   private final Map<String, PendingRestart> pending = new ConcurrentHashMap<>();
   /** Set by stopAll, so a late config event cannot start a server after shutdown (INV-7). */
@@ -57,10 +60,15 @@ public final class FolderOrchestrator {
       if (FolderRuntime.RUNNING.equals(runtime.status()) && processes.isAlive(runtime.pid())
           && Objects.equals(processes.startInstant(runtime.pid()), runtime.processStart())) {
         running.put(runtime.name(), runtime);
-        logOffsets.put(runtime.name(), size(layout.serverLog(runtime.name())));
+        // shortcut: lines the server wrote while the service was down are skipped; save the read position in sessions.json if that loses sessions.
+        logReader.startAt(runtime.name(), size(layout.serverLog(runtime.name())));
+        connectedSinceStart.add(runtime.name());
         LOG.info(() -> "Adopted running folder server " + runtime.name() + " pid=" + runtime.pid());
-      } else if (!FolderRuntime.NOT_TRUSTED.equals(runtime.status())) {
-        state.remove(runtime.name());
+      } else {
+        markOffline(runtime.name()); // its server did not survive the service's stop
+        if (!FolderRuntime.NOT_TRUSTED.equals(runtime.status())) {
+          state.remove(runtime.name());
+        }
       }
     }
     reconcileAll();
@@ -105,6 +113,9 @@ public final class FolderOrchestrator {
 
   /** Runs every second: notes exited servers and starts the restarts that are due (AD-4). */
   public synchronized void tick() throws IOException, InterruptedException {
+    for (String name : Set.copyOf(running.keySet())) {
+      readLog(name);
+    }
     reapDead();
     Instant now = clock.instant();
     for (PendingRestart restart : Set.copyOf(pending.values())) {
@@ -131,10 +142,13 @@ public final class FolderOrchestrator {
       if (runtime == null || processes.isAlive(runtime.pid())) {
         continue;
       }
+      readLog(name);
+      boolean notTrusted = notTrustedSinceStart.contains(name);
       running.remove(name);
       state.event(name, "server.exit", "pid=" + runtime.pid());
+      markOffline(name);
       Path configFile = Path.of(runtime.configFile());
-      if (outputSinceStart(name).contains(NOT_TRUSTED_TEXT)) {
+      if (notTrusted) {
         state.save(runtime.stopped(FolderRuntime.NOT_TRUSTED,
             "run `claude` once in " + runtime.path() + " as the agent account to trust it",
             modified(configFile)));
@@ -233,7 +247,9 @@ public final class FolderOrchestrator {
 
     pending.remove(name);
     state.event(name, "folder.start", "");
-    long offset = size(layout.serverLog(name));
+    logReader.startAt(name, size(layout.serverLog(name)));
+    connectedSinceStart.remove(name);
+    notTrustedSinceStart.remove(name);
     ProcessController.StartedProcess started;
     try {
       started = processes.start(name, config, settings);
@@ -245,7 +261,9 @@ public final class FolderOrchestrator {
     }
     FolderRuntime runtime = FolderRuntime.running(name, config.path(), configFile, started, clock.instant());
     running.put(name, runtime);
-    logOffsets.put(name, offset);
+    SessionRecord sessions = SessionRecord.load(layout.sessionsJson(name));
+    sessions.prune(Path.of(config.path()), clock.instant());
+    sessions.save(layout.sessionsJson(name));
     state.save(runtime);
     LOG.info(() -> "Started folder server " + name + " pid=" + started.pid() + " dir=" + config.path());
   }
@@ -274,21 +292,40 @@ public final class FolderOrchestrator {
     if (current == null) {
       return;
     }
+    readLog(name);
     processes.stop(current.pid());
+    markOffline(name);
     state.remove(name);
     state.event(name, "server.stop", reason);
     LOG.info(() -> "Stopped folder server " + name + " (" + reason + ")");
   }
 
-  private String outputSinceStart(String name) throws IOException {
-    Path log = layout.serverLog(name);
-    if (!Files.exists(log)) {
-      return "";
+  private void markOffline(String name) throws IOException {
+    Path file = layout.sessionsJson(name);
+    if (Files.exists(file)) {
+      SessionRecord sessions = SessionRecord.load(file);
+      sessions.serverExited(clock.instant());
+      sessions.save(file);
     }
-    byte[] all = Files.readAllBytes(log);
-    long offset = logOffsets.getOrDefault(name, 0L);
-    int from = offset > all.length ? 0 : (int) offset; // a shorter log was rotated: read it all
-    return new String(all, from, all.length - from, java.nio.charset.StandardCharsets.UTF_8);
+  }
+
+  /** Applies new server-log lines to sessions.json and notes the trust error. */
+  private void readLog(String name) throws IOException {
+    List<ServerLogReader.Event> events = logReader.read(name, layout.serverLog(name));
+    if (events.isEmpty()) {
+      return;
+    }
+    SessionRecord sessions = SessionRecord.load(layout.sessionsJson(name));
+    for (ServerLogReader.Event event : events) {
+      sessions.apply(event);
+      if (event instanceof ServerLogReader.NotTrusted) {
+        notTrustedSinceStart.add(name);
+      }
+      if (event instanceof ServerLogReader.Connected && connectedSinceStart.add(name)) {
+        state.event(name, "server.connected", "");
+      }
+    }
+    sessions.save(layout.sessionsJson(name));
   }
 
   private static long size(Path file) throws IOException {

@@ -217,6 +217,35 @@ class FolderOrchestratorTest {
     assertTrue(state.load("a").isEmpty());
   }
 
+  @Test
+  void sessionsGoOfflineWhenTheServerExitsAndSurviveAServiceRestart() throws Exception {
+    writeFolder("a", Files.createDirectories(temp.resolve("wa")), true, "");
+    orch.bootstrap();
+    Files.writeString(layout.serverLog("a"),
+        "Connected · https://claude.ai/code/session_1\n");
+    orch.tick();
+    assertEquals("online", SessionRecord.load(layout.sessionsJson("a")).sessions.get("session_1").state);
+    assertTrue(Files.readString(layout.serviceLog("a")).contains(" server.connected"));
+
+    crashLatest();
+    orch.tick();
+    assertEquals("offline", SessionRecord.load(layout.sessionsJson("a")).sessions.get("session_1").state);
+
+    orch.stopAll();
+    FolderOrchestrator again =
+        new FolderOrchestrator(layout, new ConfigLoader(layout.foldersDir()), state, processes, clock);
+    again.bootstrap();
+    assertEquals(1, SessionRecord.load(layout.sessionsJson("a")).sessions.size());
+
+    // A deliberate stop also takes the sessions offline.
+    Files.writeString(layout.serverLog("a"),
+        "Connected · https://claude.ai/code/session_1\n", java.nio.file.StandardOpenOption.APPEND);
+    again.tick();
+    assertEquals("online", SessionRecord.load(layout.sessionsJson("a")).sessions.get("session_1").state);
+    again.stopAll();
+    assertEquals("offline", SessionRecord.load(layout.sessionsJson("a")).sessions.get("session_1").state);
+  }
+
   private void crashLatest() {
     processes.alive.remove(processes.starts.get(processes.starts.size() - 1).pid());
   }

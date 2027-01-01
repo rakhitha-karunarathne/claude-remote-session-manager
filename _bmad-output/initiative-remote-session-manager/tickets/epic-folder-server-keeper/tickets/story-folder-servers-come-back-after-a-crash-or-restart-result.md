@@ -1,7 +1,7 @@
 ---
 title: "Folder servers come back after a crash or restart"
 ticket: 2
-status: built
+status: done
 interactive: false
 review: "medium"
 baseline_revision: "cb12995a7a05914cbb4adc9f109a73030ea47e7b"

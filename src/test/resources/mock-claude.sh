@@ -11,4 +11,5 @@ fi
   printf 'arg=%s\n' "$@"
 } > "$(dirname "$PWD")/mock-claude-record.txt"
 echo "Serving $PWD · Spawn mode: worktree · Environment ID: env_mock"
+echo "Connected · https://claude.ai/code/session_mock?from=cli"
 while true; do sleep 3600; done

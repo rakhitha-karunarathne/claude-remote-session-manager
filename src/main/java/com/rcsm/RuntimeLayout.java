@@ -11,7 +11,7 @@ import java.nio.file.Path;
  *     config/folders/&lt;name&gt;.json
  *     agent/session-settings.json
  *     state/index.json
- *     state/&lt;name&gt;/{server.json, server.log, service.log}
+ *     state/&lt;name&gt;/{server.json, sessions.json, server.log, service.log}
  * </pre>
  */
 public record RuntimeLayout(Path root) {
@@ -46,6 +46,10 @@ public record RuntimeLayout(Path root) {
 
   public Path serverLog(String name) {
     return home(name).resolve("server.log");
+  }
+
+  public Path sessionsJson(String name) {
+    return home(name).resolve("sessions.json");
   }
 
   public Path serviceLog(String name) {

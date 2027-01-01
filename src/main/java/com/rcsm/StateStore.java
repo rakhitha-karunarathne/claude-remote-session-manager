@@ -82,7 +82,7 @@ public final class StateStore {
   }
 
   /** Whole-file replace: write a temp file, then rename over the target. */
-  private static void writeJson(Path file, Object value) throws IOException {
+  static void writeJson(Path file, Object value) throws IOException {
     Files.createDirectories(file.getParent());
     Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
     Json.MAPPER.writeValue(tmp.toFile(), value);
