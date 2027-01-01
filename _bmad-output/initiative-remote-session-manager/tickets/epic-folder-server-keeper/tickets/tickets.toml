@@ -1,0 +1,55 @@
+# Stories of E01, in build order.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Enabling a work folder starts its folder server"
+description = "cursor-agent-helper's supervisor is ported and renamed to folder concepts, and an enabled folder file starts one claude remote-control server with the fixed command line."
+verify = "With a mock claude on PATH, adding config/folders/demo.json starts one mock server in the folder with the AD-3 flags; disabling the file stops it."
+covers = ["E01-REQ-01", "E01-REQ-02", "E01-REQ-03", "E01-REQ-04", "E01-REQ-05", "E01-REQ-06", "E01-REQ-07", "E01-REQ-08", "E01-REQ-12"]
+okrs = ["OKR-1"]
+invariants = ["INV-2", "INV-4", "INV-5", "INV-7", "INV-8", "INV-9", "INV-10"]
+after = []
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 2
+type = "story"
+title = "Folder servers come back after a crash or restart"
+description = "A folder server that exits is started again with back-off, every enabled folder starts with the service, and an untrusted folder stops in not_trusted."
+verify = "Killing the mock server restarts it after 5 s; a mock that prints Workspace not trusted leaves the folder not_trusted with no retry."
+covers = ["E01-REQ-09", "E01-REQ-10", "E01-REQ-11"]
+okrs = ["OKR-1", "OKR-2"]
+invariants = ["INV-14", "INV-15", "INV-16"]
+after = [1]
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 3
+type = "story"
+title = "The service records each folder's sessions"
+description = "ServerLogReader turns the server log into session events and the service keeps sessions.json across restarts."
+verify = "Replaying the log lines recorded in hands-on-results.md yields the expected sessions.json and environment ID."
+covers = ["E01-REQ-13", "E01-REQ-14"]
+okrs = ["OKR-2"]
+invariants = ["INV-5"]
+after = [1]
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 4
+type = "story"
+title = "Leftover worktrees are listed and deleted safely"
+description = "WorktreeService lists a folder's bridge worktrees with in-use and unsaved-work flags and deletes one without touching the rest of the folder."
+verify = "In a test repository, a clean leftover worktree is deleted with its branch; one with uncommitted changes is kept unless delete anyway is chosen."
+covers = ["E01-REQ-15", "E01-REQ-16"]
+invariants = ["INV-6", "INV-17"]
+after = [3]
+hitl = false
+risk = "medium"
+refine = true

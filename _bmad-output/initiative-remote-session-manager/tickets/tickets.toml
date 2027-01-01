@@ -1,0 +1,27 @@
+# Epics of the initiative, in build order, verbatim from the PRD's Epic map.
+
+[[epic]]
+id = 1
+slug = "epic-folder-server-keeper"
+title = "Folder server keeper"
+description = "The Java service keeps one folder server running per enabled work folder, brings it back after a crash or restart, records its sessions, and lists leftover worktrees."
+covers = ["E01", "CAP-1", "CAP-2", "CAP-3", "CAP-4"]
+okrs = ["OKR-1", "OKR-2"]
+
+[[epic]]
+id = 2
+slug = "epic-web-console"
+title = "Web console"
+description = "The machine's owner logs in from a phone over HTTPS and sees folders, server state, session links and leftover worktrees, with Start, Stop, Restart and Delete."
+covers = ["E02", "CAP-4", "CAP-5"]
+okrs = ["OKR-1"]
+after = [{ epic = 1, needs = "the folder, session and worktree calls" }]
+
+[[epic]]
+id = 3
+slug = "epic-install-and-test"
+title = "Install and test on Windows and Linux"
+description = "The service installs as a Windows service and a systemd unit, with the runtime folder closed to sessions, and the same smoke tests pass on both systems."
+covers = ["E03", "CAP-6"]
+okrs = ["OKR-3"]
+after = [{ epic = 1, needs = "the foreground service" }, { epic = 2, needs = "the console for smoke tests" }]
