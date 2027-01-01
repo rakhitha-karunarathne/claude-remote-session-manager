@@ -1,7 +1,7 @@
 ---
 title: "Run the folder servers in their own keeper service"
 ticket: 1
-status: built
+status: done
 baseline_revision: "dc029c0b148c0bf44a716d2863144937a7c80d3d"
 ---
 
