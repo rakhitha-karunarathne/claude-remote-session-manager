@@ -25,8 +25,16 @@ public final class App {
     }
 
     RuntimeLayout layout = new RuntimeLayout(parsed.runtimeDir());
+    Path socket = parsed.keeperSocket() != null ? parsed.keeperSocket() : layout.stateDir().resolve("keeper.sock");
+    LOG.info(() -> "runtimeDir=" + layout.root() + " role=" + parsed.role());
+    if ("console".equals(parsed.role())) { // the console's half of AD-11: login and screens, folders through the keeper
+      try (AdminHttpServer console = AdminHttpServer.start(parsed.consoleBind(), parsed.consolePort(),
+          layout.root().resolve("admin"), KeeperSocket.client(socket))) {
+        new java.util.concurrent.CountDownLatch(1).await(); // until the service manager stops the process
+      }
+      return;
+    }
     Files.createDirectories(layout.foldersDir());
-    LOG.info(() -> "runtimeDir=" + layout.root());
     LOG.info(() -> "claudeCommand=" + parsed.claudeCommand());
 
     ProcessController processes = new ProcessController(parsed.claudeCommand(), layout);
@@ -37,9 +45,11 @@ public final class App {
     Runtime.getRuntime().addShutdownHook(new Thread(() -> stopOnce(orchestrator, stopped, "shutdown hook")));
 
     orchestrator.bootstrap();
-    try (AdminHttpServer console = parsed.consolePort() < 0 ? null
-            : AdminHttpServer.start(parsed.consoleBind(), parsed.consolePort(), layout.root().resolve("admin"),
-                new FolderRoutes(layout, configs, state, orchestrator));
+    FolderRoutes routes = new FolderRoutes(layout, configs, state, orchestrator);
+    boolean keeper = "keeper".equals(parsed.role());
+    try (java.nio.channels.ServerSocketChannel keeperSocket = keeper ? KeeperSocket.serve(socket, routes) : null;
+        AdminHttpServer console = keeper || parsed.consolePort() < 0 ? null
+            : AdminHttpServer.start(parsed.consoleBind(), parsed.consolePort(), layout.root().resolve("admin"), routes);
         ConfigWatcher watcher = new ConfigWatcher(layout.foldersDir(), orchestrator, processes.logRotator())) {
       if (parsed.interactive()) {
         runInteractive(watcher, orchestrator, stopped, parsed.healthCheckSeconds());
@@ -115,6 +125,9 @@ public final class App {
           --runtime-dir <dir>      Runtime folder (config/, agent/, state/ inside; required)
           --claude-command <cmd>   Claude Code CLI (default: claude)
           --health-check-seconds   Log maintenance interval (default: 10)
+          --role <role>            all (default): one process; keeper: folder servers, run as rcsm-agent;
+                                   console: login and screens, reaching the keeper over its socket
+          --keeper-socket <path>   Socket between console and keeper (default: <runtime>/state/keeper.sock)
           --console-bind <host>    Console address (default: 127.0.0.1)
           --console-port <port>    Console port (default: 7400)
           --no-console             Do not serve the web console
@@ -127,14 +140,14 @@ public final class App {
 
         Global settings, <runtime>/config/settings.json (all optional):
           { "session_name_prefix": "rcsm", "default_permission_mode": "default",
-            "default_capacity": 32, "agent_account": "rcsm-agent" }
+            "default_capacity": 32 }
 
         A folder server starts only when <runtime>/agent/session-settings.json exists.
         """);
   }
 
   record Args(Path runtimeDir, String claudeCommand, long healthCheckSeconds, boolean interactive, boolean help,
-      String consoleBind, int consolePort) {
+      String consoleBind, int consolePort, String role, Path keeperSocket) {
     static Args parse(String[] args) {
       Path runtimeDir = null;
       String claudeCommand = "claude";
@@ -143,6 +156,8 @@ public final class App {
       boolean help = false;
       String consoleBind = "127.0.0.1";
       int consolePort = 7400;
+      String role = "all";
+      Path keeperSocket = null;
       for (int i = 0; i < args.length; i++) {
         switch (args[i]) {
           case "--help", "-h" -> help = true;
@@ -150,6 +165,8 @@ public final class App {
           case "--console-bind" -> consoleBind = requireValue(args, ++i, "--console-bind");
           case "--console-port" -> consolePort = Integer.parseInt(requireValue(args, ++i, "--console-port"));
           case "--no-console" -> consolePort = -1;
+          case "--role" -> role = requireValue(args, ++i, "--role");
+          case "--keeper-socket" -> keeperSocket = Path.of(requireValue(args, ++i, "--keeper-socket"));
           case "--runtime-dir" -> runtimeDir = Path.of(requireValue(args, ++i, "--runtime-dir"));
           case "--claude-command" -> claudeCommand = requireValue(args, ++i, "--claude-command");
           case "--health-check-seconds" ->
@@ -160,7 +177,14 @@ public final class App {
       if (!help && runtimeDir == null) {
         throw new IllegalArgumentException("--runtime-dir is required");
       }
-      return new Args(runtimeDir, claudeCommand, healthCheckSeconds, interactive, help, consoleBind, consolePort);
+      if (!java.util.Set.of("all", "keeper", "console").contains(role)) {
+        throw new IllegalArgumentException("--role must be all, keeper or console: " + role);
+      }
+      if ("console".equals(role) && (interactive || consolePort < 0)) {
+        throw new IllegalArgumentException("--interactive and --no-console do not apply to --role console");
+      }
+      return new Args(runtimeDir, claudeCommand, healthCheckSeconds, interactive, help, consoleBind, consolePort,
+          role, keeperSocket);
     }
 
     private static String requireValue(String[] args, int index, String flag) {

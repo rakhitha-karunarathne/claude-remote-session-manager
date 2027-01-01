@@ -171,8 +171,14 @@ Dependencies point down only: nothing below the console knows about HTTP, and on
 ### AD-11 — Folder servers run as a separate agent account [chosen by Rakhitha, 2026-12-31]
 - **Binds:** E01, E03
 - **Prevents:** a script run by a session reading or changing the runtime folder (INV-18), which the deny list alone does not stop.
-- **Rule:** The folder servers run under a dedicated OS account, `rcsm-agent`, that holds its own claude.ai login and has Modify rights on the work folders. The runtime folder grants access to the service account and Administrators only, so `rcsm-agent` cannot read or change it. The service itself runs under a different account. On Linux, the service starts each server with `runuser -u rcsm-agent --`, as cursor-agent-helper's `WORKER_OS_USER` does (its ADR-016). On Windows, the service starts each server as `rcsm-agent` with `CreateProcessWithLogonW`, using a password stored encrypted with DPAPI for the service account. The owner's own account is unchanged, so their development sessions keep full access (INV-9).
-- **Why:** Claude Code's Bash sandbox does not run on native Windows and is not a security boundary (sandboxing docs); an OS account is. **E03 starts with a spike** that proves the Windows launch from an NSSM service and the claude.ai login under `rcsm-agent` (see OQ-A).
+- **Rule:** The folder servers run under a dedicated OS account, `rcsm-agent`, that holds its own claude.ai login and has Modify rights on the work folders. The service is two processes of the same jar [two services chosen by Rakhitha, 2027-01-01]:
+  - The **keeper** (`--role keeper`) runs as `rcsm-agent`. It reads `config/` and `agent/` (read only for `rcsm-agent`), writes `state/`, starts the folder servers as itself, runs Git, and answers the console over a local socket.
+  - The **console** (`--role console`) runs as the service account. It keeps `admin/` (console login secrets), which `rcsm-agent` cannot read, and sends folder requests to the keeper over the socket.
+  - Both OSes use this shape, each process as its own service (NSSM on Windows, systemd on Linux), so no account switching is needed: no `runuser`, no `CreateProcessWithLogonW`, and no agent password held by the service. Windows' service manager keeps the password for the keeper's account.
+  - `--role all` (the default) runs both in one process, for development and single-account machines.
+  - The owner's own account is unchanged, so their development sessions keep full access (INV-9).
+- **Accepted risk:** sessions run as `rcsm-agent`, the keeper's account, so a session could reach the socket or `state/`. It could then start or stop servers or delete worktrees of listed folders. It cannot add folders, change the deny list or read the console's secrets.
+- **Why:** Claude Code's Bash sandbox does not run on native Windows and is not a security boundary (sandboxing docs); an OS account is. **E03 starts with a spike** that proves `claude remote-control` runs from an NSSM service logged on as `rcsm-agent`, with that account's claude.ai login (see OQ-A).
 
 ### AD-12 — Console: localhost by default, Cloudflare Tunnel for the internet
 - **Binds:** E02, E03
@@ -288,4 +294,4 @@ erDiagram
 
 ## Open questions
 
-- **OQ-A — Windows agent account (AD-11):** can an NSSM service start `claude remote-control` as `rcsm-agent`, and does that account's claude.ai login work for Remote Control? Answered by the first story of E03, a spike on Rakhitha's machine. If it fails, the fallback is to run the service itself as the owner's account and accept the deny list alone on Windows, with the risk stated.
+- **OQ-A — Windows agent account (AD-11):** can an NSSM service logged on as `rcsm-agent` run `claude remote-control`, and does that account's claude.ai login work for Remote Control without a desktop session? Answered by the first story of E03, a spike on Rakhitha's machine. If it fails, the fallback is to run the service itself as the owner's account and accept the deny list alone on Windows, with the risk stated.

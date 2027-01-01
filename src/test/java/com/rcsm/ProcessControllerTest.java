@@ -23,7 +23,7 @@ class ProcessControllerTest {
     ProcessController pc = new ProcessController("claude", layout);
     List<String> cmd = pc.buildCommand("myrepo",
         new FolderConfig("/w", true, true, null, null),
-        new Settings("home-pc", "acceptEdits", 32, null));
+        new Settings("home-pc", "acceptEdits", 32));
     assertEquals(List.of("claude", "remote-control", "--spawn", "worktree", "--capacity", "32",
         "--permission-mode", "acceptEdits", "--settings", temp.resolve("agent/session-settings.json").toString(),
         "--remote-control-session-name-prefix", "home-pc-myrepo"), cmd);

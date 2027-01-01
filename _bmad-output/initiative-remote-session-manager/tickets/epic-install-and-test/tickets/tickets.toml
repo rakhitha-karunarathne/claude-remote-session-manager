@@ -1,0 +1,26 @@
+# Stories of E03, in build order. Stories after the spike are refined once it answers OQ-A.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Run the folder servers in their own keeper service"
+description = "One jar runs as keeper (rcsm-agent: folder servers, state, Git) or console (service account: login and screens), talking over a local socket; the runuser account switch is removed."
+verify = "With --role keeper and --role console as two processes, the console lists the mock demo folder, Stop and Start act on it, and worktree delete works, all through the socket; --role all still works as before."
+covers = ["E03"]
+invariants = ["INV-1", "INV-2", "INV-4", "INV-5"]
+after = ["epic-web-console"]
+hitl = false
+risk = "high"
+
+[[entry]]
+id = 2
+type = "story"
+title = "Prove the keeper runs as rcsm-agent from a Windows service"
+description = "Spike on Rakhitha's machine: an NSSM service logged on as rcsm-agent runs the keeper, and claude remote-control connects with that account's own claude.ai login (OQ-A)."
+verify = "After a reboot, the keeper service is running as rcsm-agent and a claude.ai session opens in a listed folder."
+covers = ["E03"]
+invariants = ["INV-9"]
+after = [1]
+hitl = true
+risk = "high"
+refine = true

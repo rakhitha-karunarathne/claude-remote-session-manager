@@ -11,11 +11,11 @@ import java.util.regex.Pattern;
 /** Service-wide settings from {@code config/settings.json}; defaults when the file is missing. */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record Settings(
-    String sessionNamePrefix, String defaultPermissionMode, int defaultCapacity, String agentAccount
+    String sessionNamePrefix, String defaultPermissionMode, int defaultCapacity
 ) {
   private static final Pattern WORD = Pattern.compile("[A-Za-z]+");
   private static final Pattern PREFIX = Pattern.compile("[a-z0-9-]+");
-  public static final Settings DEFAULTS = new Settings("rcsm", "default", 32, null);
+  public static final Settings DEFAULTS = new Settings("rcsm", "default", 32);
 
   public Settings {
     // These reach `cmd.exe /c` on Windows, so only plain characters are allowed.
@@ -39,14 +39,12 @@ public record Settings(
   static Settings fromJson(
       @JsonProperty("session_name_prefix") String sessionNamePrefix,
       @JsonProperty("default_permission_mode") String defaultPermissionMode,
-      @JsonProperty("default_capacity") Integer defaultCapacity,
-      @JsonProperty("agent_account") String agentAccount
+      @JsonProperty("default_capacity") Integer defaultCapacity
   ) {
     return new Settings(
         blank(sessionNamePrefix) ? DEFAULTS.sessionNamePrefix() : sessionNamePrefix.trim(),
         blank(defaultPermissionMode) ? DEFAULTS.defaultPermissionMode() : defaultPermissionMode.trim(),
-        defaultCapacity == null ? DEFAULTS.defaultCapacity() : defaultCapacity,
-        blank(agentAccount) ? null : agentAccount.trim());
+        defaultCapacity == null ? DEFAULTS.defaultCapacity() : defaultCapacity);
   }
 
   public static Settings load(Path file) throws IOException {
