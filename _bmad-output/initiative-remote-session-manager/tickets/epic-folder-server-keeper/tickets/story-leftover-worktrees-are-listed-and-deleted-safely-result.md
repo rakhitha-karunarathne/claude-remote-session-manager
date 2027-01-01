@@ -1,7 +1,7 @@
 ---
 title: "Leftover worktrees are listed and deleted safely"
 ticket: 4
-status: built
+status: done
 interactive: false
 review: "medium"
 baseline_revision: "86cc209dad99e5e27f7d4789f72dddd9a5830783"
