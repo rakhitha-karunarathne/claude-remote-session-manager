@@ -21,6 +21,7 @@ class FolderOrchestratorTest {
   FakeProcesses processes;
   FolderOrchestrator orch;
   StateStore state;
+  MutableClock clock;
 
   @BeforeEach
   void setUp() throws Exception {
@@ -30,7 +31,8 @@ class FolderOrchestratorTest {
     Files.writeString(layout.sessionSettings(), "{}");
     processes = new FakeProcesses(layout);
     state = new StateStore(layout);
-    orch = new FolderOrchestrator(layout, new ConfigLoader(layout.foldersDir()), state, processes);
+    clock = new MutableClock();
+    orch = new FolderOrchestrator(layout, new ConfigLoader(layout.foldersDir()), state, processes, clock);
   }
 
   @Test
@@ -115,12 +117,131 @@ class FolderOrchestratorTest {
   void doesNotAdoptAReusedPid() throws Exception {
     long pid = ProcessHandle.current().pid(); // alive, but not the server that was recorded
     state.save(new FolderRuntime("old", temp.toString(), pid, java.time.Instant.now(), "running", null,
-        "x", "claude", java.time.Instant.EPOCH));
+        "x", "claude", java.time.Instant.EPOCH, null));
     ProcessController real = new ProcessController("claude", layout);
     FolderOrchestrator o = new FolderOrchestrator(layout, new ConfigLoader(layout.foldersDir()), state, real);
     o.bootstrap();
     assertTrue(state.load("old").isEmpty());
     o.stopAll(); // must not kill this JVM
+  }
+
+  @Test
+  void restartsAnExitedServerWithDoublingDelayCappedAndReset() throws Exception {
+    writeFolder("a", Files.createDirectories(temp.resolve("wa")), true, "");
+    orch.bootstrap();
+    // Each crash right after start: 5, 10, 20, ... s, capped at 300 s.
+    long[] expected = {5, 10, 20, 40, 80, 160, 300, 300};
+    for (long seconds : expected) {
+      crashLatest();
+      orch.tick();
+      int before = processes.starts.size();
+      clock.advance(seconds - 1);
+      orch.tick();
+      assertEquals(before, processes.starts.size(), "too early for the " + seconds + " s restart");
+      assertEquals("restarting", state.load("a").orElseThrow().status());
+      clock.advance(1);
+      orch.tick();
+      assertEquals(before + 1, processes.starts.size(), "restart due after " + seconds + " s");
+    }
+    // After 10 min of running, the next crash waits 5 s again.
+    clock.advance(600);
+    crashLatest();
+    orch.tick();
+    int before = processes.starts.size();
+    clock.advance(5);
+    orch.tick();
+    assertEquals(before + 1, processes.starts.size());
+    assertTrue(Files.readString(layout.serviceLog("a")).contains("server.restart_scheduled delay=5s"));
+  }
+
+  @Test
+  void noRestartOnceTheFolderIsDisabled() throws Exception {
+    Path work = Files.createDirectories(temp.resolve("wa"));
+    Path config = writeFolder("a", work, true, "");
+    orch.bootstrap();
+    crashLatest();
+    orch.tick();
+    writeFolder("a", work, false, "");
+    orch.onConfigCreatedOrModified(config);
+    clock.advance(60);
+    orch.tick();
+    assertEquals(1, processes.starts.size());
+    assertTrue(state.load("a").isEmpty());
+  }
+
+  @Test
+  void notTrustedStaysStoppedAcrossServiceRestartUntilTheFileChanges() throws Exception {
+    Path work = Files.createDirectories(temp.resolve("wa"));
+    Path config = writeFolder("a", work, true, "");
+    Files.createDirectories(layout.home("a"));
+    Files.writeString(layout.serverLog("a"), "Error: Workspace not trusted. (from an older run)\n");
+    orch.bootstrap();
+    crashLatest(); // old output must not count
+    orch.tick();
+    assertEquals("restarting", state.load("a").orElseThrow().status());
+    clock.advance(5);
+    orch.tick();
+    assertEquals(2, processes.starts.size());
+
+    Files.writeString(layout.serverLog("a"), "Error: Workspace not trusted. Please run `claude` in "
+        + work + " first\n", java.nio.file.StandardOpenOption.APPEND);
+    crashLatest();
+    orch.tick();
+    clock.advance(600);
+    orch.tick();
+    assertEquals(2, processes.starts.size());
+    assertEquals("not_trusted", state.load("a").orElseThrow().status());
+
+    orch.stopAll(); // a clean service stop keeps not_trusted too
+    FolderOrchestrator again = new FolderOrchestrator(
+        layout, new ConfigLoader(layout.foldersDir()), state, processes, clock);
+    again.bootstrap();
+    assertEquals(2, processes.starts.size());
+    assertEquals("not_trusted", state.load("a").orElseThrow().status());
+
+    writeFolder("a", work, true, ",\"capacity\":4");
+    Files.setLastModifiedTime(config, java.nio.file.attribute.FileTime.from(java.time.Instant.now().plusSeconds(5)));
+    again.onConfigCreatedOrModified(config);
+    assertEquals(3, processes.starts.size());
+  }
+
+  @Test
+  void stateOfARemovedFolderIsClearedOnReconcile() throws Exception {
+    Path config = writeFolder("a", Files.createDirectories(temp.resolve("wa")), true, "");
+    orch.bootstrap();
+    crashLatest();
+    orch.tick();
+    assertEquals("restarting", state.load("a").orElseThrow().status());
+    Files.delete(config);
+    orch.reconcileAll();
+    assertTrue(state.load("a").isEmpty());
+  }
+
+  private void crashLatest() {
+    processes.alive.remove(processes.starts.get(processes.starts.size() - 1).pid());
+  }
+
+  static final class MutableClock extends java.time.Clock {
+    private java.time.Instant now = java.time.Instant.parse("2027-01-01T00:00:00Z");
+
+    void advance(long seconds) {
+      now = now.plusSeconds(seconds);
+    }
+
+    @Override
+    public java.time.Instant instant() {
+      return now;
+    }
+
+    @Override
+    public java.time.ZoneId getZone() {
+      return java.time.ZoneOffset.UTC;
+    }
+
+    @Override
+    public java.time.Clock withZone(java.time.ZoneId zone) {
+      return this;
+    }
   }
 
   private Path writeFolder(String name, Path path, boolean enabled, String extra) throws Exception {

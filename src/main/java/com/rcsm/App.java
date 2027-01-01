@@ -108,7 +108,7 @@ public final class App {
         Options:
           --runtime-dir <dir>      Runtime folder (config/, agent/, state/ inside; required)
           --claude-command <cmd>   Claude Code CLI (default: claude)
-          --health-check-seconds   Health poll interval (default: 10)
+          --health-check-seconds   Log maintenance interval (default: 10)
           --interactive            Read stdin; type 'exit' to stop all folder servers and quit
           --help                   Show this help
 

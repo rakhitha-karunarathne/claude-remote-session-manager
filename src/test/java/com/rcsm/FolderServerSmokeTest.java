@@ -57,6 +57,60 @@ class FolderServerSmokeTest {
     }
   }
 
+  @Test
+  void killedServerComesBackAndUntrustedFolderStops() throws Exception {
+    RuntimeLayout layout = new RuntimeLayout(temp.resolve("runtime"));
+    Files.createDirectories(layout.foldersDir());
+    Files.createDirectories(layout.sessionSettings().getParent());
+    Files.writeString(layout.sessionSettings(), "{}");
+    Path work = Files.createDirectories(temp.resolve("myrepo")).toRealPath();
+    String mock = Path.of("src/test/resources/mock-claude.sh").toAbsolutePath().toString();
+    ProcessController processes = new ProcessController(mock, layout);
+    StateStore state = new StateStore(layout);
+    FolderOrchestrator orch = new FolderOrchestrator(layout, new ConfigLoader(layout.foldersDir()), state, processes);
+    Path config = layout.foldersDir().resolve("demo.json");
+    Files.writeString(config, "{\"path\":\"%s\",\"enabled\":true}".formatted(work));
+    try {
+      orch.bootstrap();
+      long first = state.load("demo").orElseThrow().pid();
+      new ProcessBuilder("kill", "-9", Long.toString(first)).start().waitFor();
+      assertTrue(waitFor(() -> tickAndCheck(orch, () -> {
+        var r = read(state, "demo");
+        return r != null && "running".equals(r.status()) && r.pid() != first;
+      }), 12_000), "killed server should come back within about 6 s");
+
+      // Let the restarted mock get past its trust check before making the folder untrusted.
+      assertTrue(waitFor(() -> read(layout.serverLog("demo")).split("Serving", -1).length == 3));
+      Files.writeString(temp.resolve("mock-claude-untrusted"), "");
+      // The second crash soon after a restart waits 10 s (back-off), then the mock refuses.
+      long second = state.load("demo").orElseThrow().pid();
+      new ProcessBuilder("kill", "-9", Long.toString(second)).start().waitFor();
+      assertTrue(waitFor(() -> tickAndCheck(orch, () -> {
+        var r = read(state, "demo");
+        return r != null && "not_trusted".equals(r.status());
+      }), 20_000), "untrusted folder should stop in not_trusted");
+    } finally {
+      orch.stopAll();
+    }
+  }
+
+  private static boolean tickAndCheck(FolderOrchestrator orch, BooleanSupplier check) {
+    try {
+      orch.tick();
+    } catch (Exception e) {
+      throw new IllegalStateException(e);
+    }
+    return check.getAsBoolean();
+  }
+
+  private static FolderRuntime read(StateStore state, String name) {
+    try {
+      return state.load(name).orElse(null);
+    } catch (java.io.IOException e) {
+      return null;
+    }
+  }
+
   private static String read(Path p) {
     try {
       return Files.exists(p) ? Files.readString(p) : "";
@@ -66,7 +120,11 @@ class FolderServerSmokeTest {
   }
 
   private static boolean waitFor(BooleanSupplier check) throws InterruptedException {
-    long deadline = System.currentTimeMillis() + 10_000;
+    return waitFor(check, 10_000);
+  }
+
+  private static boolean waitFor(BooleanSupplier check, long timeoutMs) throws InterruptedException {
+    long deadline = System.currentTimeMillis() + timeoutMs;
     while (System.currentTimeMillis() < deadline) {
       if (check.getAsBoolean()) {
         return true;
