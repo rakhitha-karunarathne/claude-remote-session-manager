@@ -46,7 +46,12 @@ class FolderServerSmokeTest {
           "--permission-mode", "default", "--settings", layout.sessionSettings().toString(),
           "--remote-control-session-name-prefix", "home-pc-demo"),
           lines.subList(1, 12).stream().map(l -> l.substring("arg=".length())).toList());
-      assertTrue(waitFor(() -> read(layout.serverLog("demo")).contains("Environment ID: env_mock")));
+      assertTrue(waitFor(() -> read(layout.serverLog("demo")).contains("Connected · ")));
+      orch.tick();
+      SessionRecord sessions = SessionRecord.load(layout.sessionsJson("demo"));
+      assertEquals("env_mock", sessions.environmentId);
+      assertEquals("online", sessions.sessions.get("session_mock").state);
+      assertTrue(read(layout.serviceLog("demo")).contains(" server.connected"));
 
       Files.writeString(config, "{\"path\":\"%s\",\"enabled\":false}".formatted(work));
       orch.onConfigCreatedOrModified(config);
@@ -72,6 +77,7 @@ class FolderServerSmokeTest {
     Files.writeString(config, "{\"path\":\"%s\",\"enabled\":true}".formatted(work));
     try {
       orch.bootstrap();
+      assertTrue(waitFor(() -> read(layout.serverLog("demo")).contains("Connected")));
       long first = state.load("demo").orElseThrow().pid();
       new ProcessBuilder("kill", "-9", Long.toString(first)).start().waitFor();
       assertTrue(waitFor(() -> tickAndCheck(orch, () -> {
@@ -80,7 +86,7 @@ class FolderServerSmokeTest {
       }), 12_000), "killed server should come back within about 6 s");
 
       // Let the restarted mock get past its trust check before making the folder untrusted.
-      assertTrue(waitFor(() -> read(layout.serverLog("demo")).split("Serving", -1).length == 3));
+      assertTrue(waitFor(() -> read(layout.serverLog("demo")).split("Serving", -1).length == 3), read(layout.serverLog("demo")));
       Files.writeString(temp.resolve("mock-claude-untrusted"), "");
       // The second crash soon after a restart waits 10 s (back-off), then the mock refuses.
       long second = state.load("demo").orElseThrow().pid();
