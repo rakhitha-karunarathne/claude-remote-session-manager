@@ -199,10 +199,49 @@ class FolderOrchestratorTest {
     assertEquals(2, processes.starts.size());
     assertEquals("not_trusted", state.load("a").orElseThrow().status());
 
-    writeFolder("a", work, true, ",\"capacity\":4");
-    Files.setLastModifiedTime(config, java.nio.file.attribute.FileTime.from(java.time.Instant.now().plusSeconds(5)));
-    again.onConfigCreatedOrModified(config);
+    again.start("a"); // Start clears not_trusted (INV-16)
     assertEquals(3, processes.starts.size());
+    assertEquals("running", state.load("a").orElseThrow().status());
+  }
+
+  @Test
+  void consoleStopHoldsAcrossServiceRestartUntilStart() throws Exception {
+    Path config = writeFolder("a", Files.createDirectories(temp.resolve("wa")), true, "");
+    orch.bootstrap();
+    orch.stop("a");
+    assertTrue(processes.alive.isEmpty());
+    assertEquals("stopped", state.load("a").orElseThrow().status());
+    orch.onConfigCreatedOrModified(config); // same file: stays stopped
+    orch.stopAll();
+    FolderOrchestrator again = new FolderOrchestrator(
+        layout, new ConfigLoader(layout.foldersDir()), state, processes, clock);
+    again.bootstrap();
+    assertEquals(1, processes.starts.size());
+    assertEquals("stopped", state.load("a").orElseThrow().status());
+
+    again.start("a");
+    assertEquals(2, processes.starts.size());
+    assertEquals("running", state.load("a").orElseThrow().status());
+    again.restart("a");
+    assertEquals(3, processes.starts.size());
+    assertEquals(1, processes.alive.size());
+
+    again.stop("a");
+    writeFolder("a", temp.resolve("wa"), true, ",\"capacity\":4");
+    Files.setLastModifiedTime(config, java.nio.file.attribute.FileTime.from(java.time.Instant.now().plusSeconds(5)));
+    again.onConfigCreatedOrModified(config); // a changed file ends the hold
+    assertEquals(4, processes.starts.size());
+  }
+
+  @Test
+  void consoleActionsNeedAnEnabledFolderFile() throws Exception {
+    writeFolder("off", Files.createDirectories(temp.resolve("wo")), false, "");
+    orch.bootstrap();
+    org.junit.jupiter.api.Assertions.assertThrows(java.util.NoSuchElementException.class, () -> orch.start("nope"));
+    org.junit.jupiter.api.Assertions.assertThrows(java.util.NoSuchElementException.class, () -> orch.stop("../runtime/x"));
+    org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, () -> orch.start("off"));
+    org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, () -> orch.stop("off"));
+    assertTrue(processes.starts.isEmpty());
   }
 
   @Test

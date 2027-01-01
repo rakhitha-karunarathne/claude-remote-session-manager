@@ -30,14 +30,16 @@ public final class App {
     LOG.info(() -> "claudeCommand=" + parsed.claudeCommand());
 
     ProcessController processes = new ProcessController(parsed.claudeCommand(), layout);
-    FolderOrchestrator orchestrator = new FolderOrchestrator(
-        layout, new ConfigLoader(layout.foldersDir()), new StateStore(layout), processes);
+    ConfigLoader configs = new ConfigLoader(layout.foldersDir());
+    StateStore state = new StateStore(layout);
+    FolderOrchestrator orchestrator = new FolderOrchestrator(layout, configs, state, processes);
     AtomicBoolean stopped = new AtomicBoolean(false);
     Runtime.getRuntime().addShutdownHook(new Thread(() -> stopOnce(orchestrator, stopped, "shutdown hook")));
 
     orchestrator.bootstrap();
     try (AdminHttpServer console = parsed.consolePort() < 0 ? null
-            : AdminHttpServer.start(parsed.consoleBind(), parsed.consolePort(), layout.root().resolve("admin"), null);
+            : AdminHttpServer.start(parsed.consoleBind(), parsed.consolePort(), layout.root().resolve("admin"),
+                new FolderRoutes(layout, configs, state, orchestrator));
         ConfigWatcher watcher = new ConfigWatcher(layout.foldersDir(), orchestrator, processes.logRotator())) {
       if (parsed.interactive()) {
         runInteractive(watcher, orchestrator, stopped, parsed.healthCheckSeconds());

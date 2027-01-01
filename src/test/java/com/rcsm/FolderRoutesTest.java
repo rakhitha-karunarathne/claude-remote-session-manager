@@ -1,0 +1,84 @@
+package com.rcsm;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.rcsm.admin.AdminHttpServer;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/** The console's folder routes, through the real login (E02-REQ-07, 08, 10). */
+class FolderRoutesTest {
+  @TempDir Path temp;
+  private final HttpClient client = HttpClient.newHttpClient();
+
+  @Test
+  void listsFoldersWithSessionsAndStopsAndStartsThem() throws Exception {
+    RuntimeLayout layout = new RuntimeLayout(temp.resolve("runtime"));
+    Files.createDirectories(layout.foldersDir());
+    Files.createDirectories(layout.sessionSettings().getParent());
+    Files.writeString(layout.sessionSettings(), "{}");
+    Path work = Files.createDirectories(temp.resolve("work"));
+    Files.writeString(layout.foldersDir().resolve("demo.json"),
+        "{\"path\":\"" + work.toString().replace("\\", "\\\\") + "\",\"enabled\":true}");
+    FolderOrchestratorTest.FakeProcesses processes = new FolderOrchestratorTest.FakeProcesses(layout);
+    ConfigLoader configs = new ConfigLoader(layout.foldersDir());
+    StateStore state = new StateStore(layout);
+    FolderOrchestrator orch = new FolderOrchestrator(layout, configs, state, processes);
+    orch.bootstrap();
+    Files.writeString(layout.serverLog("demo"), "Serving x · Environment ID: env_abc\nConnected · https://claude.ai/code/session_1\n");
+    orch.tick();
+
+    try (AdminHttpServer server = AdminHttpServer.start("127.0.0.1", 0, temp.resolve("admin"),
+        new FolderRoutes(layout, configs, state, orch))) {
+      String token = fullToken(server);
+      JsonNode folder = Json.MAPPER.readTree(send(server, "GET", "/api/folders", token).body()).path("folders").get(0);
+      assertEquals("demo", folder.path("name").asText());
+      assertEquals("running", folder.path("status").asText());
+      assertEquals("https://claude.ai/code?environment=env_abc", folder.path("new_session_url").asText());
+      assertEquals("online", folder.path("sessions").get(0).path("state").asText());
+      assertEquals("https://claude.ai/code/session_1", folder.path("sessions").get(0).path("url").asText());
+
+      assertEquals(200, send(server, "POST", "/api/folders/demo/stop", token).statusCode());
+      assertTrue(processes.alive.isEmpty());
+      folder = Json.MAPPER.readTree(send(server, "GET", "/api/folders", token).body()).path("folders").get(0);
+      assertEquals("stopped", folder.path("status").asText());
+      assertEquals("offline", folder.path("sessions").get(0).path("state").asText());
+
+      assertEquals(200, send(server, "POST", "/api/folders/demo/start", token).statusCode());
+      assertEquals(1, processes.alive.size());
+      assertEquals(404, send(server, "POST", "/api/folders/other/start", token).statusCode());
+      assertEquals(401, send(server, "POST", "/api/folders/demo/stop", null).statusCode());
+      assertEquals(1, processes.alive.size());
+    }
+  }
+
+  private String fullToken(AdminHttpServer server) throws Exception {
+    String first = Json.MAPPER.readTree(post(server, "/api/auth/login",
+        "{\"username\":\"admin\",\"password\":\"admin\"}", null).body()).path("token").asText();
+    return Json.MAPPER.readTree(post(server, "/api/auth/password",
+        "{\"newPassword\":\"a-new-password-1\",\"confirmPassword\":\"a-new-password-1\"}", first).body())
+        .path("token").asText();
+  }
+
+  private HttpResponse<String> post(AdminHttpServer server, String path, String json, String token) throws Exception {
+    HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(server.baseUrl().replaceAll("/$", "") + path))
+        .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(json));
+    if (token != null) b.header("Authorization", "Bearer " + token);
+    return client.send(b.build(), HttpResponse.BodyHandlers.ofString());
+  }
+
+  private HttpResponse<String> send(AdminHttpServer server, String method, String path, String token) throws Exception {
+    HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(server.baseUrl().replaceAll("/$", "") + path))
+        .method(method, HttpRequest.BodyPublishers.noBody());
+    if (token != null) b.header("Authorization", "Bearer " + token);
+    return client.send(b.build(), HttpResponse.BodyHandlers.ofString());
+  }
+}

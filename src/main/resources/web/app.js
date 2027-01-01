@@ -10,6 +10,7 @@
 
   let removeTargetId = null;
   let maxDevices = 10;
+  let foldersTimer = null;
 
   function token() { return sessionStorage.getItem(TOKEN_KEY); }
   function setToken(v) { v ? sessionStorage.setItem(TOKEN_KEY, v) : sessionStorage.removeItem(TOKEN_KEY); }
@@ -45,6 +46,8 @@
   }
 
   function logout(message) {
+    clearInterval(foldersTimer);
+    foldersTimer = null;
     setToken(null);
     setMid(null);
     show("login");
@@ -72,7 +75,85 @@
     document.getElementById("account-view").hidden = !isAccount;
     document.getElementById("nav-folders").classList.toggle("active", !isAccount);
     document.getElementById("nav-account").classList.toggle("active", isAccount);
-    if (isAccount) loadDevices();
+    clearInterval(foldersTimer);
+    foldersTimer = null;
+    if (isAccount) { loadDevices(); return; }
+    loadFolders();
+    foldersTimer = setInterval(() => { if (!document.hidden) loadFolders(); }, 5000);
+  }
+
+  function el(tag, text, cls) {
+    const e = document.createElement(tag);
+    if (text != null) e.textContent = text;
+    if (cls) e.className = cls;
+    return e;
+  }
+
+  function link(url, text) {
+    const a = el("a", text);
+    if (typeof url === "string" && url.startsWith("https://claude.ai/")) a.href = url; // links come from server logs
+    a.target = "_blank";
+    a.rel = "noopener";
+    return a;
+  }
+
+  const STATUS = {
+    running: ["Running", "on"], restarting: ["Restarting", "warn"], failed: ["Failed", "warn"],
+    not_trusted: ["Not trusted", "warn"], stopped: ["Stopped", "off"], disabled: ["Disabled", "off"]
+  };
+
+  async function loadFolders() {
+    const { res, body } = await api("/api/folders");
+    if (res.status === 401) { logout("Session expired. Sign in again."); return; }
+    if (!res.ok) { err("folders-err", body.error || "Could not load folders."); return; }
+    err("folders-err");
+    const folders = body.folders || [];
+    document.getElementById("folders-empty").classList.toggle("hidden", folders.length > 0);
+    document.getElementById("folders-table").classList.toggle("hidden", folders.length === 0);
+    document.getElementById("folders-body").replaceChildren(...folders.map(folderRow));
+  }
+
+  function folderRow(f) {
+    const tr = document.createElement("tr");
+    const name = el("td");
+    name.append(el("strong", f.name), el("div", f.path, "path"),
+      el("div", (f.worktree ? "worktree" : "same-dir") + " · " + (f.permission_mode || "default permissions")
+        + " · capacity " + (f.capacity ?? "default"), "hint"));
+    const server = el("td");
+    const [label, cls] = STATUS[f.status] || ["Starting", "off"];
+    server.append(el("span", label, "badge " + cls));
+    if (f.reason) server.append(el("div", f.reason, "hint"));
+    const sessions = el("td");
+    if (f.status === "running" && f.new_session_url) sessions.append(link(f.new_session_url, "New session"));
+    const list = el("ul", null, "sessions");
+    for (const s of f.sessions || []) {
+      const li = el("li");
+      li.append(el("span", s.state + " · ", s.state === "online" ? "ok" : "hint"), link(s.url, s.session_id));
+      list.append(li);
+    }
+    if (list.children.length) sessions.append(list);
+    const actions = el("td", null, "actions");
+    if (f.enabled) {
+      const running = f.status === "running";
+      actions.append(action(f.name, running ? "restart" : "start", running ? "Restart" : "Start"));
+      if (f.status !== "stopped") actions.append(action(f.name, "stop", "Stop"));
+    }
+    tr.append(name, server, sessions, actions);
+    return tr;
+  }
+
+  function action(name, verb, label) {
+    const b = el("button", label);
+    b.type = "button";
+    b.addEventListener("click", async () => {
+      b.disabled = true;
+      const { res, body } = await api("/api/folders/" + encodeURIComponent(name) + "/" + verb, { method: "POST" });
+      if (res.status === 401) { logout("Session expired. Sign in again."); return; }
+      await loadFolders();
+      if (!res.ok) err("folders-err", body.error || "Could not " + verb + " " + name + ".");
+      else toast(label + ": " + name);
+    });
+    return b;
   }
 
   async function login() {
@@ -325,7 +406,7 @@
   document.getElementById("login-btn").addEventListener("click", login);
   document.getElementById("pass").addEventListener("keydown", (e) => { if (e.key === "Enter") login(); });
   document.getElementById("totp-btn").addEventListener("click", verifyTotp);
-  document.getElementById("totp-back").addEventListener("click", () => logout());
+  document.getElementById("totp-back").addEventListener("click", () => { clearInterval(foldersTimer); logout(); });
   document.getElementById("pw-btn").addEventListener("click", changePassword);
   document.getElementById("pw-signout").addEventListener("click", (e) => { e.preventDefault(); logout(); });
   document.getElementById("logout-btn").addEventListener("click", () => logout());
